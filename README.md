@@ -26,17 +26,20 @@ The application also integrates external weather and flood data services to supp
 ## ✨ Key Features
 
 ### 🖥️ User Interface and Authentication
+
 - Animated welcome screen.
 - Separate Admin and Family login interfaces.
 - Family account registration and authentication.
 - Role-based access interfaces.
 
 ### 📊 Admin Dashboard
+
 - Centralized administrative dashboard.
 - Overview of affected areas and relief resources.
 - Access to major relief-management modules.
 
 ### 🏘️ Affected Area Management
+
 - Add and manage flood-affected areas.
 - Track affected population and severity.
 - Monitor food, water, and medicine shortages.
@@ -44,12 +47,14 @@ The application also integrates external weather and flood data services to supp
 - Assign priority levels to affected areas.
 
 ### 📦 Resource Management
+
 - Manage available relief inventory.
 - Monitor resource availability.
 - Allocate resources according to area priority.
 - Support Greedy and Balanced-Greedy allocation strategies.
 
 ### 🚑 Volunteer Management and Route Planning
+
 - Register and manage volunteers.
 - Maintain volunteer skill information:
   - Medical
@@ -60,23 +65,27 @@ The application also integrates external weather and flood data services to supp
 - Calculate shortest routes using Dijkstra's algorithm.
 
 ### 👨‍👩‍👧 Family Relief Services
+
 - Family login and registration.
 - View allocated relief package information.
 - Confirm receipt of distributed relief packages.
 - Maintain receipt confirmation records.
 
 ### ✍️ Receipt Confirmation
+
 - Electronic signature-based receipt confirmation.
 - Track Pending and Received statuses.
 - Maintain confirmation records for relief distribution.
 
 ### 🌦️ External Data Integration
+
 - Open-Meteo Weather API integration.
 - Open-Meteo Flood API integration using GloFAS-based flood information.
 - Java HttpClient for API communication.
 - Demo and fallback scenario support when external data is unavailable.
 
 ### 🧪 Simulation and Reporting
+
 - Predefined demo scenarios for application testing.
 - What-if simulation for evaluating alternative resource allocation scenarios.
 - Daily, weekly, and monthly PDF report generation.
@@ -89,35 +98,39 @@ The following screenshots demonstrate the main application interfaces and workfl
 
 ### 1. 🏠 Welcome Screen
 
-![Welcome Screen](Screenshots/01-welcome-screen.jpg)
+![Welcome Screen](Screenshots/Welcome%20Screen.jpg)
 
 ### 2. 🔐 Admin Login
 
-![Admin Login](Screenshots/02-admin-login.jpg)
+![Admin Login](Screenshots/Admin%20Login.jpg)
 
 ### 3. 👨‍👩‍👧 Family Login
 
-![Family Login](Screenshots/03-family-login.jpg)
+![Family Login](Screenshots/Family%20Login.jpg)
 
 ### 4. 📊 Admin Dashboard
 
-![Admin Dashboard](Screenshots/04-admin-dashboard.jpg)
+![Admin Dashboard](Screenshots/Admin%20Dashboard.jpg)
 
 ### 5. 🏘️ Affected Area Management
 
-![Affected Area Management](Screenshots/05-affected-area-management.jpg)
+![Affected Area Management](Screenshots/Affected%20Area%20Management.jpg)
 
 ### 6. 📦 Resource Management
 
-![Resource Management](Screenshots/06-resource-management.jpg)
+![Resource Management](Screenshots/Resource%20Management.jpg)
 
 ### 7. ✍️ Receipt Confirmation
 
-![Receipt Confirmation](Screenshots/07-receipt-confirmation.jpg)
+![Receipt Confirmation](Screenshots/Receipt%20Confirmation.jpg)
 
-### 8. 🧪 Demo Scenario
+### 8. 🚑 Volunteer Management
 
-![Demo Scenario](Screenshots/08-demo-scenario.jpg)
+![Volunteer Management](Screenshots/Volunteer%20Management.jpg)
+
+### 9. 🧪 Demo Scenario
+
+![Demo Scenario](Screenshots/Demo%20Scenerio.jpg)
 
 ---
 
@@ -196,14 +209,16 @@ Flood-Victim-Rescue-Relief-Network/
 │   └── FloodVictimRescueAndReliefNetwork.java
 │
 └── Screenshots/
-    ├── 01-welcome-screen.jpeg
-    ├── 02-admin-login.jpeg
-    ├── 03-family-login.jpeg
-    ├── 04-admin-dashboard.jpeg
-    ├── 05-affected-area-management.jpeg
-    ├── 06-resource-management.jpeg
-    ├── 07-receipt-confirmation.jpeg
-    └── 08-demo-scenario.jpeg
+    ├── .gitkeep
+    ├── Welcome Screen.jpg
+    ├── Admin Login.jpg
+    ├── Family Login.jpg
+    ├── Admin Dashboard.jpg
+    ├── Affected Area Management.jpg
+    ├── Resource Management.jpg
+    ├── Receipt Confirmation.jpg
+    ├── Volunteer Management.jpg
+    └── Demo Scenerio.jpg
 ```
 
 ---
