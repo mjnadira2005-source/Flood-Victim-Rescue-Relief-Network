@@ -1,0 +1,32 @@
+
+# Compiled Java files
+*.class
+
+# IDE settings
+.vscode/
+.idea/
+*.iml
+.nbproject/
+
+# Build directories
+bin/
+out/
+build/
+target/
+
+# Temporary files
+*.tmp
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local configuration and secrets
+.env
+config.local.properties
+
+# Runtime-generated private data
+*.dat
+*.ser
