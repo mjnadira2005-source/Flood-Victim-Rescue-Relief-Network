@@ -89,35 +89,35 @@ The following screenshots demonstrate the main application interfaces and workfl
 
 ### 1. 🏠 Welcome Screen
 
-![Welcome Screen](Screenshots/01-welcome-screen.jpeg)
+![Welcome Screen](Screenshots/01-welcome-screen.jpg)
 
 ### 2. 🔐 Admin Login
 
-![Admin Login](Screenshots/02-admin-login.jpeg)
+![Admin Login](Screenshots/02-admin-login.jpg)
 
 ### 3. 👨‍👩‍👧 Family Login
 
-![Family Login](Screenshots/03-family-login.jpeg)
+![Family Login](Screenshots/03-family-login.jpg)
 
 ### 4. 📊 Admin Dashboard
 
-![Admin Dashboard](Screenshots/04-admin-dashboard.jpeg)
+![Admin Dashboard](Screenshots/04-admin-dashboard.jpg)
 
 ### 5. 🏘️ Affected Area Management
 
-![Affected Area Management](Screenshots/05-affected-area-management.jpeg)
+![Affected Area Management](Screenshots/05-affected-area-management.jpg)
 
 ### 6. 📦 Resource Management
 
-![Resource Management](Screenshots/06-resource-management.jpeg)
+![Resource Management](Screenshots/06-resource-management.jpg)
 
 ### 7. ✍️ Receipt Confirmation
 
-![Receipt Confirmation](Screenshots/07-receipt-confirmation.jpeg)
+![Receipt Confirmation](Screenshots/07-receipt-confirmation.jpg)
 
 ### 8. 🧪 Demo Scenario
 
-![Demo Scenario](Screenshots/08-demo-scenario.jpeg)
+![Demo Scenario](Screenshots/08-demo-scenario.jpg)
 
 ---
 
