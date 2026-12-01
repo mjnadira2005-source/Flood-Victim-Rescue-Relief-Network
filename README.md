@@ -1,15 +1,11 @@
 # 🌊 Flood Victim Rescue and Relief Network
 
-\<p align="center">
-&#x20; \<strong>A Smart Java-Based Desktop Application for Flood Relief Coordination and Resource Management\</strong>
-\</p>
+**A Smart Java-Based Desktop Application for Flood Relief Coordination and Resource Management**
 
-\<p align="center">
-&#x20; \<img src="[https://img.shields.io/badge/Language-Java-orange?style=for-the-badge&logo=openjdk](https://img.shields.io/badge/Language-Java-orange?style=for-the-badge\&logo=openjdk)" alt="Java"/>
-&#x20; \<img src="[https://img.shields.io/badge/GUI-Java%20Swing-blue?style=for-the-badge](https://img.shields.io/badge/GUI-Java%20Swing-blue?style=for-the-badge)" alt="Java Swing"/>
-&#x20; \<img src="[https://img.shields.io/badge/Concepts-OOP%20%7C%20DSA-purple?style=for-the-badge](https://img.shields.io/badge/Concepts-OOP%20%7C%20DSA-purple?style=for-the-badge)" alt="OOP and DSA"/>
-&#x20; \<img src="[https://img.shields.io/badge/Project-Academic-success?style=for-the-badge](https://img.shields.io/badge/Project-Academic-success?style=for-the-badge)" alt="Academic Project"/>
-\</p>
+![Java](https://img.shields.io/badge/Language-Java-orange?style=for-the-badge&logo=openjdk)
+![Java Swing](https://img.shields.io/badge/GUI-Java%20Swing-blue?style=for-the-badge)
+![OOP and DSA](https://img.shields.io/badge/Concepts-OOP%20%7C%20DSA-purple?style=for-the-badge)
+![Academic Project](https://img.shields.io/badge/Project-Academic-success?style=for-the-badge)
 
 ---
 
@@ -25,23 +21,22 @@ The application also integrates external weather and flood data services to supp
 
 > ⚠️ **Disclaimer:** This is an academic software prototype. Priority scores, assessment inputs, and demonstration scenarios are model-based. The application is not an official disaster-management platform and must not be treated as a source of verified emergency information.
 
+---
+
 ## ✨ Key Features
 
 ### 🖥️ User Interface and Authentication
-
 - Animated welcome screen.
 - Separate Admin and Family login interfaces.
 - Family account registration and authentication.
 - Role-based access interfaces.
 
 ### 📊 Admin Dashboard
-
 - Centralized administrative dashboard.
 - Overview of affected areas and relief resources.
 - Access to major relief-management modules.
 
 ### 🏘️ Affected Area Management
-
 - Add and manage flood-affected areas.
 - Track affected population and severity.
 - Monitor food, water, and medicine shortages.
@@ -49,14 +44,12 @@ The application also integrates external weather and flood data services to supp
 - Assign priority levels to affected areas.
 
 ### 📦 Resource Management
-
 - Manage available relief inventory.
 - Monitor resource availability.
 - Allocate resources according to area priority.
 - Support Greedy and Balanced-Greedy allocation strategies.
 
 ### 🚑 Volunteer Management and Route Planning
-
 - Register and manage volunteers.
 - Maintain volunteer skill information:
   - Medical
@@ -67,27 +60,23 @@ The application also integrates external weather and flood data services to supp
 - Calculate shortest routes using Dijkstra's algorithm.
 
 ### 👨‍👩‍👧 Family Relief Services
-
 - Family login and registration.
 - View allocated relief package information.
 - Confirm receipt of distributed relief packages.
 - Maintain receipt confirmation records.
 
 ### ✍️ Receipt Confirmation
-
 - Electronic signature-based receipt confirmation.
 - Track Pending and Received statuses.
 - Maintain confirmation records for relief distribution.
 
 ### 🌦️ External Data Integration
-
 - Open-Meteo Weather API integration.
 - Open-Meteo Flood API integration using GloFAS-based flood information.
 - Java HttpClient for API communication.
 - Demo and fallback scenario support when external data is unavailable.
 
 ### 🧪 Simulation and Reporting
-
 - Predefined demo scenarios for application testing.
 - What-if simulation for evaluating alternative resource allocation scenarios.
 - Daily, weekly, and monthly PDF report generation.
@@ -100,35 +89,35 @@ The following screenshots demonstrate the main application interfaces and workfl
 
 ### 1. 🏠 Welcome Screen
 
-
+![Welcome Screen](Screenshots/01-welcome-screen.jpeg)
 
 ### 2. 🔐 Admin Login
 
-
+![Admin Login](Screenshots/02-admin-login.jpeg)
 
 ### 3. 👨‍👩‍👧 Family Login
 
-
+![Family Login](Screenshots/03-family-login.jpeg)
 
 ### 4. 📊 Admin Dashboard
 
-
+![Admin Dashboard](Screenshots/04-admin-dashboard.jpeg)
 
 ### 5. 🏘️ Affected Area Management
 
-
+![Affected Area Management](Screenshots/05-affected-area-management.jpeg)
 
 ### 6. 📦 Resource Management
 
-
+![Resource Management](Screenshots/06-resource-management.jpeg)
 
 ### 7. ✍️ Receipt Confirmation
 
-
+![Receipt Confirmation](Screenshots/07-receipt-confirmation.jpeg)
 
 ### 8. 🧪 Demo Scenario
 
-
+![Demo Scenario](Screenshots/08-demo-scenario.jpeg)
 
 ---
 
@@ -136,14 +125,14 @@ The following screenshots demonstrate the main application interfaces and workfl
 
 The project applies several fundamental DSA concepts to support relief coordination and resource allocation.
 
-| Concept                        | Application                                    |
-| ------------------------------ | ---------------------------------------------- |
-| Custom Array-Based Binary Heap | Efficient affected-area prioritization         |
-| Priority Queue                 | Managing areas according to priority scores    |
-| Greedy Algorithm               | Resource allocation                            |
-| Balanced-Greedy Strategy       | Alternative resource distribution              |
-| Graph                          | Representing road networks                     |
-| Dijkstra's Algorithm           | Shortest-path calculation for volunteer routes |
+| Concept | Application |
+|---|---|
+| Custom Array-Based Binary Heap | Efficient affected-area prioritization |
+| Priority Queue | Managing areas according to priority scores |
+| Greedy Algorithm | Resource allocation |
+| Balanced-Greedy Strategy | Alternative resource distribution |
+| Graph | Representing road networks |
+| Dijkstra's Algorithm | Shortest-path calculation for volunteer routes |
 
 ### 🎯 Priority-Based Assessment
 
@@ -158,26 +147,26 @@ The system calculates an area priority score using project-defined weighted fact
 
 The resulting score supports the classification of affected areas into priority levels and helps demonstrate resource allocation decisions.
 
-**Note:** The scoring formula is a project-specific decision-support model, not a scientifically validated or officially adopted disaster assessment index.
+> **Note:** The scoring formula is a project-specific decision-support model, not a scientifically validated or officially adopted disaster assessment index.
 
 ---
 
 ## 🛠️ Technology Stack
 
-| Category             | Technology                                 |
-| -------------------- | ------------------------------------------ |
-| Programming Language | Java                                       |
-| GUI Framework        | Java Swing                                 |
-| Programming Paradigm | Object-Oriented Programming                |
-| Data Structures      | Arrays, Binary Heap, Priority Queue, Graph |
-| Algorithms           | Greedy, Balanced-Greedy, Dijkstra          |
-| API Communication    | Java HttpClient                            |
-| Weather Data         | Open-Meteo Weather API                     |
-| Flood Data           | Open-Meteo Flood API                       |
-| Concurrency          | ExecutorService, SwingWorker               |
-| Data Persistence     | Local File-Based Storage                   |
-| Password Security    | SHA-256 Hashing                            |
-| Reporting            | PDF Generation                             |
+| Category | Technology |
+|---|---|
+| Programming Language | Java |
+| GUI Framework | Java Swing |
+| Programming Paradigm | Object-Oriented Programming |
+| Data Structures | Arrays, Binary Heap, Priority Queue, Graph |
+| Algorithms | Greedy, Balanced-Greedy, Dijkstra |
+| API Communication | Java HttpClient |
+| Weather Data | Open-Meteo Weather API |
+| Flood Data | Open-Meteo Flood API |
+| Concurrency | ExecutorService, SwingWorker |
+| Data Persistence | Local File-Based Storage |
+| Password Security | SHA-256 Hashing |
+| Reporting | PDF Generation |
 
 ---
 
@@ -201,7 +190,6 @@ The resulting score supports the classification of affected areas into priority 
 Flood-Victim-Rescue-Relief-Network/
 │
 ├── README.md
-│
 ├── .gitignore
 │
 ├── src/
@@ -230,23 +218,23 @@ Flood-Victim-Rescue-Relief-Network/
 
 ### Run the Application
 
-1. Clone the repository:
+**1. Clone the repository:**
 
-   ```bash
-   git clone https://github.com/mjnadira2005-source/Flood-Victim-Rescue-Relief-Network.git
-   ```
+```bash
+git clone https://github.com/mjnadira2005-source/Flood-Victim-Rescue-Relief-Network.git
+```
 
-2. Open the project in your preferred Java IDE.
+**2. Open the project in your preferred Java IDE.**
 
-3. Navigate to:
+**3. Navigate to the source file:**
 
-   ```text
-   src/FloodVictimRescueAndReliefNetwork.java
-   ```
+```text
+src/FloodVictimRescueAndReliefNetwork.java
+```
 
-4. Configure any required external libraries and application settings.
+**4. Configure any required external libraries and application settings.**
 
-5. Run the Java source file containing the application's `main()` method.
+**5. Run the Java source file containing the application's `main()` method.**
 
 > **Note:** Runtime configuration and any external library requirements depend on the project setup. API-dependent features require an internet connection; demo scenarios can be used for demonstration when live data is unavailable.
 
@@ -296,9 +284,9 @@ Potential improvements include:
 
 **Project Supervisor:**
 
-**Prof. Dr. Jesmin Akhter**
-Professor
-Institute of Information Technology
+**Prof. Dr. Jesmin Akhter**  
+Professor  
+Institute of Information Technology  
 Jahangirnagar University
 
 ---
@@ -313,4 +301,8 @@ Developed by:
 
 ---
 
-\<p align="center">   \<strong>🌊 Flood Victim Rescue and Relief Network\</strong>   \<br/>   \<em>Applying Data Structures and Algorithms to a Real-World Disaster Management Scenario.\</em>   \<br/>\<br/>   Developed as an academic project at the Institute of Information Technology, Jahangirnagar University. \</p>
+**🌊 Flood Victim Rescue and Relief Network**
+
+*Applying Data Structures and Algorithms to a Real-World Disaster Management Scenario.*
+
+Developed as an academic project at the Institute of Information Technology, Jahangirnagar University.
