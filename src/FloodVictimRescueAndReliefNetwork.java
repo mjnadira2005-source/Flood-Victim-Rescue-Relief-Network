@@ -12,13 +12,12 @@
  *      signed relief with signatures, pending families, activity log). Download with one click.
  *   2) Beneficiaries: relief becomes RECEIVED automatically when the family signs. No signature = PENDING.
  *   3) Data (activity log + signatures + family accounts) is saved in the "data" folder.
- *   4) Animated welcome screen, colourful dashboard, animated banner, gradient KPI cards with a moving shine,
- *      pulsing live-status chip, bars that grow in when the dashboard opens.
- *   5) LOGIN (modern, themed colour form with an animated hero panel):
- *        - Admin            : admin / admin123   (change ADMIN_USER / ADMIN_PASS near the bottom of this file)
- *        - Family / Signer  : any family can CREATE ITS OWN ACCOUNT (name + area + family size + own password)
- *                             and then sign in with that name and password. Passwords are stored as SHA-256 hashes.
- *        - Every password box has an EYE button: click it to show or hide the password.
+ *   4) Animated welcome screen, colourful dashboard, animated banner, gradient KPI cards, pulsing live chip.
+ *   5) LOGIN: Admin (admin / admin123) or Family (create your own account, password stored as SHA-256 hash).
+ *   6) ROUTE MAP page: interactive Bangladesh map showing which volunteer goes from which place to which area
+ *      (curved line or real road path). Just type the places: the road distance and travel time are found
+ *      automatically from OSRM / OpenStreetMap road data (no API key, results are saved in data/routes_cache.txt).
+ *      Map controls: zoom, pan, curved or real-road route. "Open in Google Maps" opens the route in your browser.
  */
 import java.awt.*;
 import java.awt.event.MouseAdapter;
@@ -31,11 +30,13 @@ import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
-import java.util.Iterator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.PriorityQueue;
 import java.util.Scanner;
-import java.util.function.Predicate;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.MatteBorder;
@@ -45,6 +46,8 @@ import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
+import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
@@ -73,7 +76,6 @@ public class FloodVictimRescueAndReliefNetwork {
 
     /**
      * The project name, shown in the window titles, login, banner, reports and PDF.
-     * Change it here only.
      */
     static final String APP_NAME = "Flood Victim Rescue and Relief Network";
 
@@ -314,7 +316,6 @@ public class FloodVictimRescueAndReliefNetwork {
             return typedSign;
         }
 
-        // ---- family password (the family chooses it itself) ----
         // NOTE: the "#floodaid" salt is kept on purpose so that password hashes saved
         // earlier still work.
         static String hash(String s) {
@@ -740,6 +741,10 @@ public class FloodVictimRescueAndReliefNetwork {
     /**
      * Finds the nearest available volunteer (by road distance, via Dijkstra) with
      * the required skill.
+     * The distance shown in the result uses the REAL road distance (OSRM road data)
+     * once it has been
+     * downloaded by the Route Map page; before that it shows the map-graph
+     * estimate.
      */
     static class VolunteerAssigner {
         public String assign(Area area, Iterable<Volunteer> volunteers, Graph map) {
@@ -769,257 +774,14 @@ public class FloodVictimRescueAndReliefNetwork {
                 return area.getName() + ": no reachable available volunteer.";
             best.assign(area.getName());
             area.setAssignedVolunteer(best.getName());
-            return String.format("%s <- %s (%s, %.0f km)%s%n      route: %s", area.getName(), best.getName(),
-                    best.getSkill(),
-                    bestDist, skillMatch ? "" : "  [no exact skill match, needed " + area.getNeededSkill() + "]",
+            double[] pa = GeoRoutes.coordCached(best.getLocation()), pb = GeoRoutes.coordCached(area.getName());
+            GeoRoutes.Route rt = (pa == null || pb == null) ? null : GeoRoutes.cached(pa, pb);
+            double km = rt != null ? rt.km : bestDist;
+            String srcName = rt != null ? rt.source : "estimated";
+            return String.format("%s <- %s (%s, %.0f km, %s)%s%n      route: %s", area.getName(), best.getName(),
+                    best.getSkill(), km, srcName,
+                    skillMatch ? "" : "  [no exact skill match, needed " + area.getNeededSkill() + "]",
                     map.path(r, map.idOf(best.getLocation())));
-        }
-    }
-
-    /**
-     * Array-based binary heap. The element the comparator ranks highest is polled
-     * first.
-     */
-    static class MaxHeap<T> {
-        private Object[] data = new Object[16];
-        private int size;
-        private final Comparator<? super T> cmp;
-
-        public MaxHeap(Comparator<? super T> cmp) {
-            this.cmp = cmp;
-        }
-
-        public boolean isEmpty() {
-            return size == 0;
-        }
-
-        public int size() {
-            return size;
-        }
-
-        public void insert(T item) {
-            if (size == data.length)
-                data = java.util.Arrays.copyOf(data, size * 2);
-            data[size] = item;
-            siftUp(size++);
-        }
-
-        @SuppressWarnings("unchecked")
-        public T poll() {
-            if (size == 0)
-                return null;
-            T top = (T) data[0];
-            data[0] = data[--size];
-            data[size] = null;
-            if (size > 0)
-                siftDown(0);
-            return top;
-        }
-
-        @SuppressWarnings("unchecked")
-        private int compare(int i, int j) {
-            return cmp.compare((T) data[i], (T) data[j]);
-        }
-
-        private void swap(int i, int j) {
-            Object t = data[i];
-            data[i] = data[j];
-            data[j] = t;
-        }
-
-        private void siftUp(int i) {
-            while (i > 0) {
-                int p = (i - 1) / 2;
-                if (compare(i, p) <= 0)
-                    break;
-                swap(i, p);
-                i = p;
-            }
-        }
-
-        private void siftDown(int i) {
-            while (true) {
-                int l = 2 * i + 1, r = l + 1, best = i;
-                if (l < size && compare(l, best) > 0)
-                    best = l;
-                if (r < size && compare(r, best) > 0)
-                    best = r;
-                if (best == i)
-                    break;
-                swap(i, best);
-                i = best;
-            }
-        }
-    }
-
-    /** Hash table with separate chaining and automatic resizing. */
-    static class HashTable<K, V> {
-        private static class Node<K, V> {
-            final K key;
-            V value;
-            Node<K, V> next;
-
-            Node(K k, V v, Node<K, V> n) {
-                key = k;
-                value = v;
-                next = n;
-            }
-        }
-
-        private Node<K, V>[] table;
-        private int size;
-
-        @SuppressWarnings({ "unchecked", "rawtypes" })
-        public HashTable() {
-            table = (Node<K, V>[]) new Node[16];
-        }
-
-        @SuppressWarnings({ "unchecked", "rawtypes" })
-        public void clear() {
-            table = (Node<K, V>[]) new Node[16];
-            size = 0;
-        }
-
-        public int size() {
-            return size;
-        }
-
-        private int index(Object key, int len) {
-            return (key.hashCode() & 0x7fffffff) % len;
-        }
-
-        public V get(K key) {
-            for (Node<K, V> n = table[index(key, table.length)]; n != null; n = n.next)
-                if (n.key.equals(key))
-                    return n.value;
-            return null;
-        }
-
-        public boolean containsKey(K key) {
-            return get(key) != null;
-        }
-
-        public void put(K key, V value) {
-            int i = index(key, table.length);
-            for (Node<K, V> n = table[i]; n != null; n = n.next)
-                if (n.key.equals(key)) {
-                    n.value = value;
-                    return;
-                }
-            table[i] = new Node<>(key, value, table[i]);
-            if (++size > table.length * 0.75)
-                resize();
-        }
-
-        public boolean remove(K key) {
-            int i = index(key, table.length);
-            Node<K, V> prev = null;
-            for (Node<K, V> n = table[i]; n != null; prev = n, n = n.next) {
-                if (n.key.equals(key)) {
-                    if (prev == null)
-                        table[i] = n.next;
-                    else
-                        prev.next = n.next;
-                    size--;
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        @SuppressWarnings({ "unchecked", "rawtypes" })
-        private void resize() {
-            Node<K, V>[] old = table;
-            table = (Node<K, V>[]) new Node[old.length * 2];
-            for (Node<K, V> head : old)
-                for (Node<K, V> n = head; n != null; n = n.next) {
-                    int i = index(n.key, table.length);
-                    table[i] = new Node<>(n.key, n.value, table[i]);
-                }
-        }
-
-        public ArrayList<V> values() {
-            ArrayList<V> list = new ArrayList<>();
-            for (Node<K, V> head : table)
-                for (Node<K, V> n = head; n != null; n = n.next)
-                    list.add(n.value);
-            return list;
-        }
-    }
-
-    /**
-     * Simple singly linked list used for dynamic records (volunteers, adjacency
-     * lists).
-     */
-    static class SinglyLinkedList<T> implements Iterable<T> {
-        private static class Node<T> {
-            final T value;
-            Node<T> next;
-
-            Node(T v) {
-                value = v;
-            }
-        }
-
-        private Node<T> head, tail;
-        private int size;
-
-        public int size() {
-            return size;
-        }
-
-        public boolean isEmpty() {
-            return size == 0;
-        }
-
-        public void add(T value) {
-            Node<T> n = new Node<>(value);
-            if (head == null)
-                head = tail = n;
-            else {
-                tail.next = n;
-                tail = n;
-            }
-            size++;
-        }
-
-        public void clear() {
-            head = tail = null;
-            size = 0;
-        }
-
-        public boolean removeIf(Predicate<T> p) {
-            Node<T> prev = null;
-            for (Node<T> n = head; n != null; prev = n, n = n.next) {
-                if (p.test(n.value)) {
-                    if (prev == null)
-                        head = n.next;
-                    else
-                        prev.next = n.next;
-                    if (n == tail)
-                        tail = prev;
-                    size--;
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        @Override
-        public Iterator<T> iterator() {
-            return new Iterator<T>() {
-                Node<T> cur = head;
-
-                public boolean hasNext() {
-                    return cur != null;
-                }
-
-                public T next() {
-                    T v = cur.value;
-                    cur = cur.next;
-                    return v;
-                }
-            };
         }
     }
 
@@ -1028,8 +790,8 @@ public class FloodVictimRescueAndReliefNetwork {
      */
     static class Graph {
         private final ArrayList<String> names = new ArrayList<>();
-        private final HashTable<String, Integer> index = new HashTable<>();
-        private final ArrayList<SinglyLinkedList<double[]>> adj = new ArrayList<>(); // {neighbour, km}
+        private final HashMap<String, Integer> index = new HashMap<>();
+        private final ArrayList<ArrayList<double[]>> adj = new ArrayList<>(); // {neighbour, km}
 
         public static class Result {
             public final double[] dist;
@@ -1055,7 +817,7 @@ public class FloodVictimRescueAndReliefNetwork {
             if (existing != null)
                 return existing;
             names.add(name);
-            adj.add(new SinglyLinkedList<>());
+            adj.add(new ArrayList<>());
             index.put(key, names.size() - 1);
             return names.size() - 1;
         }
@@ -1075,6 +837,12 @@ public class FloodVictimRescueAndReliefNetwork {
             return names.get(id);
         }
 
+        /** True when the place is already connected to at least one road. */
+        public boolean hasEdges(String name) {
+            int i = idOf(name);
+            return i >= 0 && !adj.get(i).isEmpty();
+        }
+
         public Result dijkstra(int src) {
             int n = names.size();
             double[] dist = new double[n];
@@ -1082,9 +850,8 @@ public class FloodVictimRescueAndReliefNetwork {
             Arrays.fill(dist, Double.POSITIVE_INFINITY);
             Arrays.fill(prev, -1);
             dist[src] = 0;
-            // Min-heap built by reversing the comparator of our MaxHeap
-            MaxHeap<double[]> pq = new MaxHeap<>((a, b) -> Double.compare(b[1], a[1]));
-            pq.insert(new double[] { src, 0 });
+            PriorityQueue<double[]> pq = new PriorityQueue<>(Comparator.comparingDouble(a -> a[1]));
+            pq.add(new double[] { src, 0 });
             while (!pq.isEmpty()) {
                 double[] cur = pq.poll();
                 int u = (int) cur[0];
@@ -1096,7 +863,7 @@ public class FloodVictimRescueAndReliefNetwork {
                     if (nd < dist[v]) {
                         dist[v] = nd;
                         prev[v] = u;
-                        pq.insert(new double[] { v, nd });
+                        pq.add(new double[] { v, nd });
                     }
                 }
             }
@@ -1106,60 +873,9 @@ public class FloodVictimRescueAndReliefNetwork {
         public String path(Result r, int target) {
             ArrayList<String> p = new ArrayList<>();
             for (int v = target; v != -1; v = r.prev[v])
-                p.add(0, names.get(v));
+                p.add(names.get(v));
+            Collections.reverse(p);
             return String.join(" -> ", p);
-        }
-    }
-
-    static class Sorting {
-        /** Stable merge sort, O(n log n). */
-        public static <T> void mergeSort(List<T> list, Comparator<? super T> cmp) {
-            if (list.size() < 2)
-                return;
-            ArrayList<T> tmp = new ArrayList<>(list);
-            sort(tmp, list, 0, list.size(), cmp);
-        }
-
-        private static <T> void sort(ArrayList<T> src, List<T> dst, int lo, int hi, Comparator<? super T> cmp) {
-            if (hi - lo < 2)
-                return;
-            int mid = (lo + hi) >>> 1;
-            sort(src, dst, lo, mid, cmp);
-            sort(src, dst, mid, hi, cmp);
-            int i = lo, j = mid, k = lo;
-            while (i < mid && j < hi)
-                src.set(k++, cmp.compare(dst.get(i), dst.get(j)) <= 0 ? dst.get(i++) : dst.get(j++));
-            while (i < mid)
-                src.set(k++, dst.get(i++));
-            while (j < hi)
-                src.set(k++, dst.get(j++));
-            for (k = lo; k < hi; k++)
-                dst.set(k, src.get(k));
-        }
-    }
-
-    static class Searching {
-        public static <T> T linear(Iterable<T> items, Predicate<T> match) {
-            for (T t : items)
-                if (match.test(t))
-                    return t;
-            return null;
-        }
-
-        /** Binary search on a list already sorted by cmp. Returns index or -1. */
-        public static <T> int binary(List<T> sorted, T key, Comparator<? super T> cmp) {
-            int lo = 0, hi = sorted.size() - 1;
-            while (lo <= hi) {
-                int mid = (lo + hi) >>> 1;
-                int c = cmp.compare(sorted.get(mid), key);
-                if (c == 0)
-                    return mid;
-                if (c < 0)
-                    lo = mid + 1;
-                else
-                    hi = mid - 1;
-            }
-            return -1;
         }
     }
 
@@ -1253,7 +969,7 @@ public class FloodVictimRescueAndReliefNetwork {
                 new Place("Jamalpur", 24.9375, 89.9378, 2292674, 5, "COOKING"),
                 new Place("Feni", 23.0159, 91.3976, 1437371, 4, "LOGISTICS")
         };
-        /** Volunteer base cities (used only for the road graph). */
+        /** Volunteer base cities (used for the road graph and the route map). */
         static final Object[][] HUBS = {
                 { "Dhaka", 23.8103, 90.4125 }, { "Mymensingh", 24.7471, 90.4203 }, { "Rangpur", 25.7439, 89.2752 },
                 { "Cumilla", 23.4608, 91.1809 }, { "Bogura", 24.8465, 89.3730 }
@@ -1270,9 +986,7 @@ public class FloodVictimRescueAndReliefNetwork {
         }
 
         /**
-         * DEMO scenario: simulated monsoon-style flooding (heavy rain + river far above
-         * normal in the north-east
-         * and north, moderate elsewhere, almost calm in Feni). Same order as PLACES.
+         * DEMO scenario: simulated monsoon-style flooding. Same order as PLACES.
          * Columns: rain past 3 days (mm), rain next 3 days (mm), river flow vs normal,
          * peak vs today.
          */
@@ -1354,7 +1068,22 @@ public class FloodVictimRescueAndReliefNetwork {
             return r;
         }
 
-        private static String get(String url) throws Exception {
+        private static final HttpClient FAST = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
+
+        /**
+         * Same as get() but with short timeouts, used for route / place lookups so the
+         * UI never waits long.
+         */
+        static String getFast(String url) throws Exception {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(8))
+                    .header("User-Agent", "FloodVictimRescueReliefNetwork-student-project").GET().build();
+            HttpResponse<String> resp = FAST.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() != 200)
+                throw new java.io.IOException("HTTP " + resp.statusCode());
+            return resp.body();
+        }
+
+        static String get(String url) throws Exception {
             HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(12))
                     .header("User-Agent", "FloodVictimRescueReliefNetwork-student-project").GET().build();
             HttpResponse<String> resp = CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
@@ -1419,7 +1148,7 @@ public class FloodVictimRescueAndReliefNetwork {
                     v.add(a[i]);
             if (v.size() < 10)
                 return Double.NaN;
-            Sorting.mergeSort(v, Comparator.naturalOrder());
+            v.sort(Comparator.naturalOrder());
             return v.get(v.size() / 2);
         }
     }
@@ -1618,8 +1347,8 @@ public class FloodVictimRescueAndReliefNetwork {
     /** Facade that ties all data structures and algorithms together. */
     static class ReliefNetworkSystem {
         private final ArrayList<Area> areas = new ArrayList<>();
-        private final HashTable<String, Beneficiary> beneficiaries = new HashTable<>();
-        private final SinglyLinkedList<Volunteer> volunteers = new SinglyLinkedList<>();
+        private final LinkedHashMap<String, Beneficiary> beneficiaries = new LinkedHashMap<>();
+        private final ArrayList<Volunteer> volunteers = new ArrayList<>();
         private final ArrayList<ReliefPackage> packages = new ArrayList<>();
         private final Graph map = new Graph();
         private final Resource[] stock = {
@@ -1729,22 +1458,22 @@ public class FloodVictimRescueAndReliefNetwork {
         }
 
         public Area findArea(String name) {
-            return Searching.linear(areas, a -> a.getName().equalsIgnoreCase(name));
+            return areas.stream().filter(a -> a.getName().equalsIgnoreCase(name)).findFirst().orElse(null);
         }
 
         public ArrayList<Area> getAreas() {
             return areas;
         }
 
-        /** Priority Queue (max-heap) processing: most urgent area comes out first. */
+        /** Returns areas in descending priority order. */
         public ArrayList<Area> ranked() {
             calculator.calculateAll(areas);
-            MaxHeap<Area> heap = new MaxHeap<>(Comparator.comparingDouble(Area::getPriority));
-            for (Area a : areas)
-                heap.insert(a);
+            PriorityQueue<Area> heap = new PriorityQueue<>(
+                    Comparator.comparingDouble(Area::getPriority).reversed());
+            heap.addAll(areas);
             ArrayList<Area> out = new ArrayList<>();
             while (!heap.isEmpty())
-                out.add(heap.poll());
+                out.add(heap.remove());
             return out;
         }
 
@@ -1771,7 +1500,7 @@ public class FloodVictimRescueAndReliefNetwork {
                 default:
                     c = Comparator.comparingDouble(Area::getPriority).reversed();
             }
-            Sorting.mergeSort(copy, c);
+            copy.sort(c);
             for (Area a : copy)
                 System.out.println("  " + a);
         }
@@ -1780,9 +1509,9 @@ public class FloodVictimRescueAndReliefNetwork {
         public Area binarySearchArea(String name) {
             ArrayList<Area> copy = new ArrayList<>(areas);
             Comparator<Area> byName = Comparator.comparing(a -> a.getName().toLowerCase());
-            Sorting.mergeSort(copy, byName);
+            copy.sort(byName);
             Area key = new Area(name, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "");
-            int i = Searching.binary(copy, key, byName);
+            int i = Collections.binarySearch(copy, key, byName);
             return i < 0 ? null : copy.get(i);
         }
 
@@ -1961,21 +1690,20 @@ public class FloodVictimRescueAndReliefNetwork {
         }
 
         public Beneficiary findBeneficiaryByName(String name) {
-            return Searching.linear(beneficiaries.values(), b -> b.getName().equalsIgnoreCase(name.trim()));
+            String query = name.trim();
+            return beneficiaries.values().stream().filter(b -> b.getName().equalsIgnoreCase(query)).findFirst()
+                    .orElse(null);
         }
 
         /** Beneficiaries sorted by name (for display). */
         public ArrayList<Beneficiary> getBeneficiaries() {
-            ArrayList<Beneficiary> list = beneficiaries.values();
-            Sorting.mergeSort(list, Comparator.comparing(b -> b.getName().toLowerCase()));
+            ArrayList<Beneficiary> list = new ArrayList<>(beneficiaries.values());
+            list.sort(Comparator.comparing(b -> b.getName().toLowerCase()));
             return list;
         }
 
         public ArrayList<Volunteer> getVolunteers() {
-            ArrayList<Volunteer> list = new ArrayList<>();
-            for (Volunteer v : volunteers)
-                list.add(v);
-            return list;
+            return new ArrayList<>(volunteers);
         }
 
         public int getPackageCount() {
@@ -1995,7 +1723,7 @@ public class FloodVictimRescueAndReliefNetwork {
          * strokes, or a typed name in the
          * console) marks the family as RECEIVED automatically and issues the package.
          * No signature = stays pending.
-         * The hash-table lookup also blocks a second relief for the same family.
+         * The map lookup also blocks a second relief for the same family.
          */
         public String signRelief(String name, String area, ArrayList<ArrayList<int[]>> strokes, String typed) {
             Beneficiary b = beneficiaries.get(Beneficiary.key(name, area));
@@ -2018,8 +1746,8 @@ public class FloodVictimRescueAndReliefNetwork {
         }
 
         public void printBeneficiaries() {
-            ArrayList<Beneficiary> list = beneficiaries.values();
-            Sorting.mergeSort(list, Comparator.comparing(Beneficiary::getName));
+            ArrayList<Beneficiary> list = new ArrayList<>(beneficiaries.values());
+            list.sort(Comparator.comparing(Beneficiary::getName));
             for (Beneficiary b : list)
                 System.out.println("  " + b);
         }
@@ -2031,7 +1759,7 @@ public class FloodVictimRescueAndReliefNetwork {
         }
 
         public Volunteer findVolunteer(String name) {
-            return Searching.linear(volunteers, v -> v.getName().equalsIgnoreCase(name));
+            return volunteers.stream().filter(v -> v.getName().equalsIgnoreCase(name)).findFirst().orElse(null);
         }
 
         public void addRoad(String a, String b, double km) {
@@ -2475,9 +2203,7 @@ public class FloodVictimRescueAndReliefNetwork {
             double a = Math.sin(dLa / 2) * Math.sin(dLa / 2)
                     + Math.cos(Math.toRadians(la1)) * Math.cos(Math.toRadians(la2)) * Math.sin(dLo / 2)
                             * Math.sin(dLo / 2);
-            return 6371 * 2 * Math.atan2(Math.sqrt(a
-                
-            ), Math.sqrt(1 - a));
+            return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         }
 
         /**
@@ -2592,7 +2318,7 @@ public class FloodVictimRescueAndReliefNetwork {
             }
         }
 
-        // ---------- demo data ----------
+        // ---------- demo data (console) ----------
         public void loadSampleData() {
             quiet = true;
             areas.clear();
@@ -2914,7 +2640,7 @@ public class FloodVictimRescueAndReliefNetwork {
                 PURPLE = new Color(0x7C5CBF), INK = new Color(0x1F3A93);
         static final Color[] PALETTE = { ACCENT, BLUE, ORANGE, RED, new Color(0x8E6BBF), new Color(0x9AA7B5) };
         static final Color[] NAV_COLORS = { new Color(0x3FD0D4), new Color(0xFF8A80), new Color(0xFFC857),
-                new Color(0xB39DDB), new Color(0x6FE3A8), new Color(0x7FB8F5) };
+                new Color(0xB39DDB), new Color(0x6FE3A8), new Color(0xFF9FD0), new Color(0x7FB8F5) };
         static final String FONT = "Segoe UI";
         static final Font BASE = new Font(FONT, Font.PLAIN, 13), BOLD = new Font(FONT, Font.BOLD, 13),
                 SMALL = new Font(FONT, Font.PLAIN, 12), SMALL_BOLD = new Font(FONT, Font.BOLD, 12);
@@ -3013,6 +2739,8 @@ public class FloodVictimRescueAndReliefNetwork {
 
         private final ReliefNetworkSystem sys;
         private final Runnable onLogout;
+        private RouteMapPage routeMap; // interactive Bangladesh route map page
+        private int currentPage = 0;
         private javax.swing.Timer liveTimer, waveTimer;
         private final CardLayout pages = new CardLayout();
         private final JPanel pageHost = new JPanel(pages);
@@ -3034,7 +2762,8 @@ public class FloodVictimRescueAndReliefNetwork {
         private final DefaultTableModel whatIfModel = model("Area", "Priority", "Needed", "Greedy", "Balanced");
         private final DefaultTableModel benModel = model("Name", "Area", "Family", "Account", "Signature",
                 "Relief status");
-        private final DefaultTableModel volModel = model("Name", "Base", "Skill", "Status");
+        private final DefaultTableModel volModel = model("Name", "Base", "Skill", "Status", "Road distance",
+                "Network path");
         private final StyledTable areaTable = new StyledTable(areaModel, "No affected areas yet");
         private final StyledTable benTable = new StyledTable(benModel, "No beneficiaries registered yet");
 
@@ -3055,8 +2784,9 @@ public class FloodVictimRescueAndReliefNetwork {
             this.sys = sys;
             this.onLogout = onLogout;
             setDefaultCloseOperation(EXIT_ON_CLOSE);
-            setSize(1300, 840);
-            setMinimumSize(new Dimension(1100, 700));
+            Rectangle scr = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+            setSize(Math.min(1300, scr.width), Math.min(840, scr.height)); // always fits the screen
+            setMinimumSize(new Dimension(Math.min(1100, scr.width), Math.min(700, scr.height)));
             setLocationRelativeTo(null);
             setContentPane(new BgPanel());
             setGlassPane(toast);
@@ -3072,6 +2802,9 @@ public class FloodVictimRescueAndReliefNetwork {
                     "Families create their own account and sign: signed = Received, no signature = Pending",
                     beneficiariesPage());
             addPage("Volunteers", "Assign the nearest suitable volunteer with Dijkstra", volunteersPage());
+            routeMap = new RouteMapPage(sys, this::say, this::refreshAll);
+            addPage("Route Map", "Volunteer routes on an interactive Bangladesh map with automatic road distances",
+                    routeMap);
             addPage("Reports", "Daily, weekly and monthly PDF reports with volunteers, supply and signed relief",
                     reportsPage());
             add(pageHost, BorderLayout.CENTER);
@@ -3088,14 +2821,17 @@ public class FloodVictimRescueAndReliefNetwork {
             }
             liveTimer = new javax.swing.Timer(15 * 60 * 1000, e -> refreshLive());
             liveTimer.start();
-            waveTimer = new javax.swing.Timer(40, e -> { // animation
-                wavePhase += 0.09;
+            waveTimer = new javax.swing.Timer(50, e -> { // animation (only the visible parts are repainted)
+                wavePhase += 0.1;
                 sideBar.repaint();
-                banner.repaint();
+                if (currentPage == 0) {
+                    banner.repaint();
+                    for (JComponent k : animated)
+                        k.repaint();
+                }
                 for (Chip ch : liveChips)
-                    ch.repaint();
-                for (JComponent k : animated)
-                    k.repaint();
+                    if (ch.isShowing())
+                        ch.repaint();
             });
             waveTimer.start();
         }
@@ -3444,30 +3180,40 @@ public class FloodVictimRescueAndReliefNetwork {
                 }
                 sys.addVolunteer(new Volunteer(name.getText().trim(), "V" + (sys.getVolunteers().size() + 1),
                         base.getText().trim(), (String) skill.getSelectedItem()));
-                sys.record("Volunteer", "New volunteer added: " + name.getText().trim() + " (" + skill.getSelectedItem()
-                        + ", base " + base.getText().trim() + ")");
+                sys.record("Volunteer",
+                        "New volunteer adminadded: " + name.getText().trim() + " (" + skill.getSelectedItem()
+                                + ", base " + base.getText().trim() + ")");
+                String newBase = base.getText().trim();
                 name.setText("");
                 base.setText("");
+                autoConnect(newBase);
                 refreshAll();
-                say("Volunteer added. Connect a new base with a road", GREEN);
+                say("Volunteer added. Roads from " + newBase + " are found automatically", GREEN);
             });
-            Input from = new Input(12, "From place"), to = new Input(12, "To place"), km = new Input(5, "km");
-            Btn road = new Btn("Add road", NAVY_BTN());
+            Input from = new Input(12, "From place"), to = new Input(12, "To place");
+            Btn road = new Btn("Find + add road", NAVY_BTN());
             road.addActionListener(e -> {
-                try {
-                    sys.addRoad(from.getText().trim(), to.getText().trim(), Double.parseDouble(km.getText().trim()));
-                    say("Road added to the map", GREEN);
-                } catch (NumberFormatException ex) {
-                    say("Distance must be a number", RED);
+                String a = from.getText().trim(), b = to.getText().trim();
+                if (a.isEmpty() || b.isEmpty()) {
+                    say("Enter both places", ORANGE);
+                    return;
                 }
+                autoRoad(a, b);
             });
             Card form = new Card(new BorderLayout(0, 6));
-            form.add(heading("Volunteers and road map", "Add people and connect places for route finding"),
-                    BorderLayout.NORTH);
+            Btn showMap = new Btn("Show on map", BLUE);
+            showMap.addActionListener(e -> show(5));
+            JPanel headRow = new JPanel(new BorderLayout());
+            headRow.setOpaque(false);
+            headRow.add(heading("Volunteers and road map",
+                    "Type only the places: road distance and routes are found automatically (OSRM / OpenStreetMap)"),
+                    BorderLayout.WEST);
+            headRow.add(showMap, BorderLayout.EAST);
+            form.add(headRow, BorderLayout.NORTH);
             JPanel rows = new JPanel(new GridLayout(2, 1, 0, 4));
             rows.setOpaque(false);
             rows.add(formRow(label("Volunteer"), name, label("Base"), base, label("Skill"), skill, add));
-            rows.add(formRow(label("Road"), from, label("to"), to, label("distance"), km, road));
+            rows.add(formRow(label("Road"), from, label("to"), to, road));
             form.add(rows, BorderLayout.CENTER);
 
             Btn assign = new Btn("Assign volunteers", ACCENT), release = new Btn("Release all", RED, true);
@@ -3494,18 +3240,21 @@ public class FloodVictimRescueAndReliefNetwork {
 
             StyledTable vt = new StyledTable(volModel, "No volunteers yet");
             vt.getColumnModel().getColumn(3).setCellRenderer(new PillRenderer());
-            widths(vt, 80, 110, 110, 220);
+            widths(vt, 80, 110, 100, 150, 120, 260);
             Card list = new Card(new BorderLayout(0, 14));
             list.add(toolbar(assign, release), BorderLayout.NORTH);
             list.add(scroll(vt), BorderLayout.CENTER);
             Card route = new Card(new BorderLayout(0, 10));
-            route.add(heading("Assignments and routes", "Shortest path from each area to its volunteer"),
+            route.add(heading("Assignments and routes", "Volunteer-to-area path and automatic road distance"),
                     BorderLayout.NORTH);
             route.add(scroll(routes), BorderLayout.CENTER);
-            JPanel mid = new JPanel(new GridLayout(1, 2, 14, 0));
+            JSplitPane mid = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, list, route);
             mid.setOpaque(false);
-            mid.add(list);
-            mid.add(route);
+            mid.setBorder(BorderFactory.createEmptyBorder());
+            mid.setContinuousLayout(true);
+            mid.setOneTouchExpandable(true);
+            mid.setResizeWeight(0.56);
+            mid.setDividerSize(10);
 
             JPanel body = new JPanel(new BorderLayout(0, 14));
             body.setOpaque(false);
@@ -3615,8 +3364,9 @@ public class FloodVictimRescueAndReliefNetwork {
                     n[i] = Integer.parseInt(f[i].getText().trim());
                 sys.addArea(new Area(name, n[1], n[2], Math.max(1, Math.min(10, n[3])), n[4], n[5], n[6], n[7], n[8],
                         n[9], n[10], (String) skill.getSelectedItem()));
+                autoConnect(name);
                 refreshAll();
-                say("Area added. Connect it with a road for volunteer routing", GREEN);
+                say("Area added. Roads to nearby places are found automatically", GREEN);
             } catch (NumberFormatException ex) {
                 say("All fields except the name must be whole numbers", RED);
             }
@@ -3668,7 +3418,7 @@ public class FloodVictimRescueAndReliefNetwork {
                 if (v.isAvailable())
                     free++;
                 volModel.addRow(new Object[] { v.getName(), v.getLocation(), v.getSkill(),
-                        v.isAvailable() ? "Available" : "To " + v.getAssignedArea() });
+                        v.isAvailable() ? "Available" : "To " + v.getAssignedArea(), distText(v), pathText(v) });
             }
             foodF.setText("" + sys.getStock(ResourceType.FOOD));
             waterF.setText("" + sys.getStock(ResourceType.WATER));
@@ -3687,6 +3437,8 @@ public class FloodVictimRescueAndReliefNetwork {
                     need[t.ordinal()] += a.need(t);
             }
             coverage.setData(stock, need);
+            if (routeMap != null)
+                routeMap.refresh(); // keeps the Bangladesh route map in sync with the assignments
         }
 
         /**
@@ -3833,6 +3585,122 @@ public class FloodVictimRescueAndReliefNetwork {
             toast.show(msg, c);
         }
 
+        /** Text for the automatic "Road distance" column of the Volunteers table. */
+        private String distText(Volunteer v) {
+            if (v.isAvailable())
+                return "-";
+            double[] a = GeoRoutes.coordCached(v.getLocation()), b = GeoRoutes.coordCached(v.getAssignedArea());
+            if (a == null || b == null)
+                return "locating...";
+            if (GeoRoutes.air(a, b) < 0.5)
+                return "0 km (same place)";
+            GeoRoutes.Route r = GeoRoutes.cached(a, b);
+            if (r == null) {
+                if (System.currentTimeMillis() - GeoRoutes.lastFail < 120000)
+                    return String.format(Locale.ROOT, "~%.0f km (estimate)", GeoRoutes.estimate(a, b).km);
+                return "calculating...";
+            }
+            return String.format(Locale.ROOT, "%.0f km", r.km);
+        }
+
+        /**
+         * The named network path for the same volunteer assignment shown on the route
+         * map.
+         */
+        private String pathText(Volunteer v) {
+            if (v.isAvailable())
+                return "-";
+            Graph map = sys.getMap();
+            int from = map.idOf(v.getLocation()), to = map.idOf(v.getAssignedArea());
+            if (from < 0 || to < 0)
+                return v.getLocation() + " -> " + v.getAssignedArea();
+            Graph.Result result = map.dijkstra(from);
+            if (Double.isInfinite(result.dist[to]))
+                return "No connected road path";
+            return map.path(result, to);
+        }
+
+        /**
+         * A new base / area is connected to its 3 nearest known places automatically,
+         * using the real road distance
+         * (OSRM road data) in the background. Nothing has to be typed by hand.
+         */
+        private void autoConnect(String place) {
+            if (place == null || place.isBlank() || sys.getMap().hasEdges(place))
+                return;
+            new SwingWorker<ArrayList<Object[]>, Void>() {
+                @Override
+                protected ArrayList<Object[]> doInBackground() {
+                    ArrayList<Object[]> edges = new ArrayList<>();
+                    double[] c = GeoRoutes.locate(place);
+                    if (c == null)
+                        return edges;
+                    ArrayList<Object[]> cand = new ArrayList<>(); // {name, coord, air distance}
+                    for (Place p : LiveFeed.PLACES)
+                        cand.add(new Object[] { p.name, new double[] { p.lat, p.lon } });
+                    for (Object[] h : LiveFeed.HUBS)
+                        cand.add(new Object[] { h[0], new double[] { (Double) h[1], (Double) h[2] } });
+                    cand.removeIf(o -> ((String) o[0]).equalsIgnoreCase(place.trim()));
+                    cand.sort(Comparator.comparingDouble(o -> GeoRoutes.air(c, (double[]) o[1])));
+                    for (int i = 0; i < Math.min(3, cand.size()); i++) {
+                        GeoRoutes.Route r = GeoRoutes.fetch(c, (double[]) cand.get(i)[1]);
+                        edges.add(new Object[] { cand.get(i)[0], Math.max(1, Math.round(r.km)) });
+                    }
+                    return edges;
+                }
+
+                @Override
+                protected void done() {
+                    try {
+                        ArrayList<Object[]> edges = get();
+                        for (Object[] e : edges)
+                            sys.addRoad(place, (String) e[0], ((Number) e[1]).doubleValue());
+                        if (edges.isEmpty())
+                            say("Could not find \"" + place + "\" on the map. Check the spelling", ORANGE);
+                        else {
+                            autoRun();
+                            refreshAll();
+                            say(place + " connected to " + edges.size() + " nearby places (real road distance)", GREEN);
+                        }
+                    } catch (Exception ex) {
+                        say("Could not connect " + place + " automatically", ORANGE);
+                    }
+                }
+            }.execute();
+        }
+
+        /**
+         * Adds a road between two typed places with the real road distance found
+         * automatically.
+         */
+        private void autoRoad(String a, String b) {
+            say("Finding the road distance " + a + " to " + b + " ...", BLUE);
+            new SwingWorker<Double, Void>() {
+                @Override
+                protected Double doInBackground() {
+                    double[] pa = GeoRoutes.locate(a), pb = GeoRoutes.locate(b);
+                    return pa == null || pb == null ? null : Double.valueOf(Math.round(GeoRoutes.fetch(pa, pb).km));
+                }
+
+                @Override
+                protected void done() {
+                    try {
+                        Double km = get();
+                        if (km == null) {
+                            say("Could not find one of the places. Check the spelling", RED);
+                            return;
+                        }
+                        sys.addRoad(a, b, Math.max(1, km));
+                        say(a + " to " + b + ": " + String.format(Locale.ROOT, "%.0f km", km)
+                                + " (added to the road map)",
+                                GREEN);
+                    } catch (Exception ex) {
+                        say("Could not calculate the distance", RED);
+                    }
+                }
+            }.execute();
+        }
+
         private String capture(Runnable r) {
             PrintStream old = System.out;
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -3869,19 +3737,20 @@ public class FloodVictimRescueAndReliefNetwork {
             };
             p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
             p.setPreferredSize(new Dimension(236, 0));
-            p.setBorder(new EmptyBorder(24, 16, 18, 16));
+            p.setBorder(new EmptyBorder(18, 16, 14, 16));
             Logo logo = new Logo();
             logo.setAlignmentX(0);
             p.add(logo);
-            p.add(Box.createVerticalStrut(30));
+            p.add(Box.createVerticalStrut(18));
             JLabel menu = new JLabel("MENU");
             menu.setFont(new Font(FONT, Font.BOLD, 11));
             menu.setForeground(new Color(0x6F8AA3));
             menu.setBorder(new EmptyBorder(0, 14, 8, 0));
             menu.setAlignmentX(0);
             p.add(menu);
-            String[] names = { "Dashboard", "Affected Areas", "Resources", "Beneficiaries", "Volunteers", "Reports" };
-            int[] icons = { 0, 1, 2, 3, 4, 5 };
+            String[] names = { "Dashboard", "Affected Areas", "Resources", "Beneficiaries", "Volunteers", "Route Map",
+                    "Reports" };
+            int[] icons = { 0, 1, 2, 3, 4, 1, 5 };
             for (int i = 0; i < names.length; i++) {
                 NavButton b = new NavButton(names[i], icons[i], NAV_COLORS[i]);
                 final int idx = i;
@@ -3889,7 +3758,7 @@ public class FloodVictimRescueAndReliefNetwork {
                 b.setAlignmentX(0);
                 navButtons.add(b);
                 p.add(b);
-                p.add(Box.createVerticalStrut(4));
+                p.add(Box.createVerticalStrut(2));
             }
             p.add(Box.createVerticalGlue());
             JLabel who = new JLabel("Signed in as Administrator");
@@ -3962,12 +3831,16 @@ public class FloodVictimRescueAndReliefNetwork {
         }
 
         private void show(int i) {
+            currentPage = i;
             pages.show(pageHost, pageNames.get(i));
             for (int k = 0; k < navButtons.size(); k++)
                 navButtons.get(k).setActive(k == i);
             if (i == 0)
                 chart.replay(); // bars grow in every time the dashboard opens
-            refreshAll();
+            if (i == 5)
+                routeMap.refresh(); // the map page only needs its own data (faster to open)
+            else
+                refreshAll();
         }
 
         // ================= factories =================
@@ -4486,8 +4359,8 @@ public class FloodVictimRescueAndReliefNetwork {
                 setForeground(new Color(0xB5C7D8));
                 setFont(new Font(FONT, Font.PLAIN, 14));
                 setHorizontalAlignment(SwingConstants.LEFT);
-                setBorder(new EmptyBorder(12, 48, 12, 12));
-                setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
+                setBorder(new EmptyBorder(9, 48, 9, 12));
+                setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
                 setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
                 addMouseListener(new MouseAdapter() {
                     @Override
@@ -4872,8 +4745,8 @@ public class FloodVictimRescueAndReliefNetwork {
         }
 
         /**
-         * The "Signature" column: a "Sign here" button for pending families, the drawn
-         * signature once signed.
+         * The "Signature" column: an "Awaiting signature" tag for pending families, the
+         * drawn signature once signed.
          */
         static class SignatureRenderer extends JPanel implements TableCellRenderer {
             private Beneficiary b;
@@ -5056,7 +4929,7 @@ public class FloodVictimRescueAndReliefNetwork {
                 vals.clear();
                 total = 0;
                 ArrayList<Area> by = new ArrayList<>(areas);
-                Sorting.mergeSort(by, (p, q) -> Integer.compare(q.getAffected(), p.getAffected()));
+                by.sort((p, q) -> Integer.compare(q.getAffected(), p.getAffected()));
                 int others = 0;
                 for (int i = 0; i < by.size(); i++) {
                     total += by.get(i).getAffected();
@@ -5533,8 +5406,8 @@ public class FloodVictimRescueAndReliefNetwork {
 
         // ================= welcome animation =================
         /**
-         * Full-screen style welcome animation: waves rise, bubbles float, the logo pops
-         * in, the title types in.
+         * Welcome animation: waves rise, bubbles float, the logo pops in, the title
+         * types in.
          */
         static class WelcomeSplash extends JWindow {
             private static final double DUR = 5.4;
@@ -5585,7 +5458,7 @@ public class FloodVictimRescueAndReliefNetwork {
             }
 
             private double now() {
-                return (System.nanoTime() - t0) / 1e9;
+                return (System.nanoTime() - t0) / 1e9 * 2.0; // plays 2x faster (about 2.7 seconds)
             }
 
             private void tick() {
@@ -5834,6 +5707,1270 @@ public class FloodVictimRescueAndReliefNetwork {
     }
 
     // =====================================================================================
+    // ROUTE MAP: real road distances (OSRM / OpenStreetMap) + interactive
+    // Bangladesh map
+    // =====================================================================================
+
+    /**
+     * Real road distance + route geometry between two places, found automatically
+     * (no API key needed):
+     * OSRM road network, with OpenStreetMap Nominatim to find places by name.
+     * Results are cached in memory and in
+     * data/routes_cache.txt, so the next start is instant. Without internet an
+     * estimate (air distance x 1.35) is used.
+     */
+    static class GeoRoutes {
+        static class Route {
+            double km, minutes;
+            String source;
+            double[][] path; // {lat, lon} points (null when unknown)
+        }
+
+        private static final java.util.concurrent.ConcurrentHashMap<String, Route> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+        static volatile long lastFail = 0;
+
+        /**
+         * Coordinates {lat, lon} of a monitored district or a volunteer hub city (null
+         * if unknown).
+         */
+        static double[] coord(String name) {
+            if (name == null)
+                return null;
+            String n = name.trim().toLowerCase();
+            for (Place p : LiveFeed.PLACES) {
+                String pn = p.name.toLowerCase();
+                if (n.equals(pn) || n.startsWith(pn + " "))
+                    return new double[] { p.lat, p.lon };
+            }
+            for (Object[] h : LiveFeed.HUBS) {
+                String pn = ((String) h[0]).toLowerCase();
+                if (n.equals(pn) || n.startsWith(pn + " "))
+                    return new double[] { (Double) h[1], (Double) h[2] };
+            }
+            return null;
+        }
+
+        private static final java.util.concurrent.ConcurrentHashMap<String, double[]> GEO = new java.util.concurrent.ConcurrentHashMap<>();
+        private static final File CACHE_FILE = new File("data", "routes_cache.txt");
+
+        static {
+            try {
+                if (CACHE_FILE.exists())
+                    for (String line : java.nio.file.Files.readAllLines(CACHE_FILE.toPath(), StandardCharsets.UTF_8)) {
+                        String[] f = line.split("\t", -1);
+                        if (f[0].equals("G") && f.length >= 4)
+                            GEO.put(f[1], new double[] { Double.parseDouble(f[2]), Double.parseDouble(f[3]) });
+                        else if (f[0].equals("R") && f.length >= 6) {
+                            Route r = new Route();
+                            r.km = Double.parseDouble(f[2]);
+                            r.minutes = Double.parseDouble(f[3]);
+                            r.source = f[4];
+                            if (!f[5].isEmpty()) {
+                                String[] pts = f[5].split(";");
+                                r.path = new double[pts.length][];
+                                for (int i = 0; i < pts.length; i++) {
+                                    String[] xy = pts[i].split(",");
+                                    r.path[i] = new double[] { Double.parseDouble(xy[0]), Double.parseDouble(xy[1]) };
+                                }
+                            }
+                            CACHE.put(f[1], r);
+                        }
+                    }
+            } catch (Exception ignored) {
+            }
+        }
+
+        static synchronized void persist() {
+            try {
+                ArrayList<String> lines = new ArrayList<>();
+                for (java.util.Map.Entry<String, double[]> e : GEO.entrySet())
+                    lines.add("G\t" + e.getKey().replace('\t', ' ') + "\t" + e.getValue()[0] + "\t" + e.getValue()[1]);
+                for (java.util.Map.Entry<String, Route> e : CACHE.entrySet()) {
+                    Route r = e.getValue();
+                    StringBuilder sb = new StringBuilder();
+                    if (r.path != null)
+                        for (double[] q : r.path)
+                            sb.append(String.format(Locale.ROOT, "%.5f,%.5f;", q[0], q[1]));
+                    lines.add("R\t" + e.getKey() + "\t" + r.km + "\t" + r.minutes + "\t" + r.source + "\t" + sb);
+                }
+                CACHE_FILE.getParentFile().mkdirs();
+                java.nio.file.Files.write(CACHE_FILE.toPath(), lines, StandardCharsets.UTF_8);
+            } catch (Exception ignored) {
+            }
+        }
+
+        /**
+         * Known place or an already geocoded place. Never blocks (safe on the UI
+         * thread).
+         */
+        static double[] coordCached(String name) {
+            if (name == null)
+                return null;
+            double[] k = coord(name);
+            return k != null ? k : GEO.get(name.trim().toLowerCase());
+        }
+
+        private static double[] pair(String json, String regex) {
+            Matcher m = Pattern.compile(regex, Pattern.DOTALL).matcher(json);
+            if (!m.find())
+                return null;
+            try {
+                return new double[] { Double.parseDouble(m.group(1)), Double.parseDouble(m.group(2)) };
+            } catch (Exception e) {
+                return null;
+            }
+        }
+
+        private static boolean inBangladesh(double[] c) {
+            return c != null && c[0] > 20.3 && c[0] < 26.9 && c[1] > 87.8 && c[1] < 92.9;
+        }
+
+        /**
+         * Blocking place search (call from a background thread): known places first,
+         * then OpenStreetMap
+         * Nominatim (free, no key). Returns {lat, lon} or null.
+         */
+        static double[] locate(String name) {
+            if (name == null || name.isBlank())
+                return null;
+            double[] c = coordCached(name);
+            if (c != null)
+                return c;
+            String q = name.trim();
+            try {
+                if (!inBangladesh(c)) {
+                    String json = LiveFeed
+                            .getFast("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=bd&q="
+                                    + java.net.URLEncoder.encode(q + ", Bangladesh", "UTF-8"));
+                    c = pair(json, "\"lat\"\\s*:\\s*\"(-?[0-9.]+)\"\\s*,\\s*\"lon\"\\s*:\\s*\"(-?[0-9.]+)\"");
+                }
+            } catch (Exception e) {
+                lastFail = System.currentTimeMillis();
+                return null;
+            }
+            if (!inBangladesh(c))
+                return null;
+            GEO.put(q.toLowerCase(), c);
+            persist();
+            return c;
+        }
+
+        static String key(double[] a, double[] b) {
+            return String.format(Locale.ROOT, "%.3f,%.3f|%.3f,%.3f", a[0], a[1], b[0], b[1]);
+        }
+
+        /**
+         * Already downloaded real route, or null. Never blocks (safe to call on the UI
+         * thread).
+         */
+        static Route cached(double[] a, double[] b) {
+            return CACHE.get(key(a, b));
+        }
+
+        static void clearCache() {
+            CACHE.clear();
+            lastFail = 0;
+            persist();
+        }
+
+        static double air(double[] a, double[] b) {
+            double dLa = Math.toRadians(b[0] - a[0]), dLo = Math.toRadians(b[1] - a[1]);
+            double x = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(Math.toRadians(a[0]))
+                    * Math.cos(Math.toRadians(b[0])) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
+            return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+        }
+
+        static Route estimate(double[] a, double[] b) {
+            Route r = new Route();
+            r.km = air(a, b) < 0.5 ? 0 : 1.35 * air(a, b);
+            r.minutes = r.km / 45.0 * 60;
+            r.source = r.km == 0 ? "Same place" : "Estimate (no internet)";
+            return r;
+        }
+
+        /** Blocking download. Call from a background thread. */
+        static Route fetch(double[] a, double[] b) {
+            Route c = cached(a, b);
+            if (c != null)
+                return c;
+            if (air(a, b) < 0.5)
+                return estimate(a, b);
+            Route r = osrm(a, b);
+            if (r == null) {
+                lastFail = System.currentTimeMillis();
+                return estimate(a, b);
+            }
+            CACHE.put(key(a, b), r);
+            persist();
+            return r;
+        }
+
+        private static String find(String json, String regex) {
+            Matcher m = Pattern.compile(regex, Pattern.DOTALL).matcher(json);
+            return m.find() ? m.group(1) : null;
+        }
+
+        private static Route osrm(double[] a, double[] b) {
+            try {
+                String json = LiveFeed.getFast(String.format(Locale.ROOT,
+                        "https://router.project-osrm.org/route/v1/driving/%.5f,%.5f;%.5f,%.5f?overview=simplified&geometries=polyline",
+                        a[1], a[0], b[1], b[0]));
+                if (!json.contains("\"Ok\""))
+                    return null;
+                String dist = find(json, "\"distance\"\\s*:\\s*([0-9.]+)");
+                String dur = find(json, "\"duration\"\\s*:\\s*([0-9.]+)");
+                String poly = find(json, "\"geometry\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                if (dist == null)
+                    return null;
+                Route r = new Route();
+                r.km = Double.parseDouble(dist) / 1000.0;
+                r.minutes = dur == null ? r.km / 45 * 60 : Double.parseDouble(dur) / 60.0;
+                r.source = "OSRM road network";
+                if (poly != null)
+                    r.path = decode(poly.replace("\\\\", "\\"));
+                return r;
+            } catch (Exception e) {
+                return null;
+            }
+        }
+
+        /** OSRM encoded polyline (precision 5). */
+        static double[][] decode(String s) {
+            ArrayList<double[]> out = new ArrayList<>();
+            int i = 0, lat = 0, lon = 0;
+            while (i < s.length()) {
+                for (int k = 0; k < 2; k++) {
+                    int shift = 0, res = 0, b;
+                    do {
+                        b = s.charAt(i++) - 63;
+                        res |= (b & 0x1f) << shift;
+                        shift += 5;
+                    } while (b >= 0x20 && i < s.length());
+                    int d = (res & 1) != 0 ? ~(res >> 1) : (res >> 1);
+                    if (k == 0)
+                        lat += d;
+                    else
+                        lon += d;
+                }
+                out.add(new double[] { lat / 1e5, lon / 1e5 });
+            }
+            return out.toArray(new double[0][]);
+        }
+
+        static String time(double minutes) {
+            int m = (int) Math.round(minutes);
+            return m < 60 ? m + " min" : (m / 60) + " h " + String.format("%02d", m % 60) + " min";
+        }
+
+        /**
+         * Opens the route in Google Maps in the browser (just a link, no key needed).
+         */
+        static void openGoogleMaps(double[] a, double[] b) throws Exception {
+            String url = String.format(Locale.ROOT,
+                    "https://www.google.com/maps/dir/?api=1&origin=%.5f,%.5f&destination=%.5f,%.5f&travelmode=driving",
+                    a[0], a[1], b[0], b[1]);
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE))
+                Desktop.getDesktop().browse(new URI(url));
+            else
+                throw new IOException("Cannot open the browser here");
+        }
+    }
+
+    /** Fixed light palette used by the route map. */
+    enum MapTheme {
+        LIGHT("Light", 0xDCEFF8, 0xBFE0F0, 0xFFFFFF, 0xE8F3EA, 0x5E9E94, 0x16202C, 0x5B6B7C, false);
+
+        final String label;
+        final Color water1, water2, land1, land2, border, ink, mute;
+        final boolean darkPanel;
+
+        MapTheme(String label, int w1, int w2, int l1, int l2, int b, int ink, int mute, boolean darkPanel) {
+            this.label = label;
+            this.water1 = new Color(w1);
+            this.water2 = new Color(w2);
+            this.land1 = new Color(l1);
+            this.land2 = new Color(l2);
+            this.border = new Color(b);
+            this.ink = new Color(ink);
+            this.mute = new Color(mute);
+            this.darkPanel = darkPanel;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    /** One volunteer -> area assignment shown on the map. */
+    static class Asg {
+        String vol, skill, from, to;
+        double[] a, b;
+        Color color;
+        GeoRoutes.Route route, est;
+
+        GeoRoutes.Route r() {
+            if (route != null)
+                return route;
+            if (est == null)
+                est = GeoRoutes.estimate(a, b);
+            return est;
+        }
+    }
+
+    /**
+     * Interactive Bangladesh map: zoom (wheel), pan (drag), hover tooltips, click a
+     * route for details.
+     */
+    static class MapCanvas extends JComponent {
+        // rough outline of Bangladesh {lon, lat}
+        static final double[][] BD = { { 88.08, 26.20 }, { 88.35, 26.48 }, { 88.68, 26.45 }, { 88.95, 26.25 },
+                { 89.35, 26.00 }, { 89.70, 26.22 }, { 89.85, 25.75 }, { 89.85, 25.30 }, { 90.30, 25.17 },
+                { 90.70, 25.15 }, { 91.20, 25.17 }, { 91.65, 25.14 }, { 92.00, 25.10 }, { 92.25, 24.92 },
+                { 92.10, 24.50 }, { 92.30, 24.20 }, { 91.95, 24.10 }, { 91.80, 23.70 }, { 91.70, 23.30 },
+                { 91.45, 23.05 }, { 91.60, 22.60 }, { 92.00, 22.20 }, { 92.20, 21.75 }, { 92.35, 21.15 },
+                { 92.34, 20.75 }, { 92.20, 21.30 }, { 91.95, 21.90 }, { 91.80, 22.35 }, { 91.40, 22.55 },
+                { 91.05, 22.20 }, { 90.60, 22.05 }, { 90.10, 21.85 }, { 89.60, 21.80 }, { 89.20, 21.70 },
+                { 89.05, 22.10 }, { 89.00, 22.50 }, { 88.90, 22.95 }, { 88.70, 23.30 }, { 88.45, 23.60 },
+                { 88.20, 23.95 }, { 88.15, 24.35 }, { 88.45, 24.45 }, { 88.30, 24.70 }, { 88.15, 25.05 },
+                { 88.45, 25.30 }, { 88.60, 25.70 }, { 88.30, 25.95 } };
+        static final double LON0 = 87.9, LON1 = 92.7, LAT0 = 20.5, LAT1 = 26.7;
+        static final double COSL = Math.cos(Math.toRadians(23.7));
+        private static final int TILE_SIZE = 256, MAX_CACHED_TILES = 512;
+        private static final java.net.http.HttpClient TILE_CLIENT = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5)).build();
+        private static final ExecutorService TILE_LOADER = Executors.newFixedThreadPool(3, task -> {
+            Thread thread = new Thread(task, "floodaid-osm-tiles");
+            thread.setDaemon(true);
+            return thread;
+        });
+        private static final java.util.concurrent.ConcurrentHashMap<String, java.awt.image.BufferedImage> TILE_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+        private static final java.util.concurrent.ConcurrentHashMap<String, Long> TILE_FAILED = new java.util.concurrent.ConcurrentHashMap<>();
+        private static final java.util.Set<String> TILE_LOADING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+        private static final MapTheme THEME = MapTheme.LIGHT;
+        boolean roads = false;
+        String status = "";
+        private volatile boolean tileLoadFailed;
+        private double zoom = 1, panX = 0, panY = 0, t = 0;
+        private final ArrayList<Asg> data = new ArrayList<>();
+        private int sel = -1;
+        private final ArrayList<Rectangle2D.Double> legendRects = new ArrayList<>(), pillRects = new ArrayList<>();
+        private final ArrayList<ArrayList<Point2D.Double>> lastPts = new ArrayList<>();
+        private final ArrayList<double[]> routeLengths = new ArrayList<>();
+        private final ArrayList<Path2D> routePaths = new ArrayList<>();
+        private boolean geometryDirty = true;
+        private Point drag;
+        private boolean moved;
+
+        MapCanvas() {
+            setOpaque(false);
+            setPreferredSize(new Dimension(600, 400));
+            ToolTipManager.sharedInstance().registerComponent(this);
+            new javax.swing.Timer(80, e -> {
+                if (!isShowing() || data.isEmpty())
+                    return;
+                t += 0.08;
+                repaint();
+            }).start();
+            MouseAdapter ma = new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    drag = e.getPoint();
+                    moved = false;
+                }
+
+                @Override
+                public void mouseDragged(MouseEvent e) {
+                    if (drag == null)
+                        return;
+                    panX += e.getX() - drag.x;
+                    panY += e.getY() - drag.y;
+                    drag = e.getPoint();
+                    moved = true;
+                    geometryDirty = true;
+                    repaint();
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    if (!moved) {
+                        if (e.getClickCount() >= 2)
+                            zoomAt(1.8, e.getX(), e.getY());
+                        else {
+                            sel = pick(e.getPoint());
+                            repaint();
+                        }
+                    }
+                    drag = null;
+                }
+
+                @Override
+                public void mouseMoved(MouseEvent e) {
+                    boolean hand = pick(e.getPoint()) >= 0;
+                    setCursor(Cursor.getPredefinedCursor(hand ? Cursor.HAND_CURSOR : Cursor.MOVE_CURSOR));
+                }
+
+                @Override
+                public void mouseWheelMoved(java.awt.event.MouseWheelEvent e) {
+                    double r = e.getPreciseWheelRotation(); // works for mouse wheels AND touchpads
+                    if (r != 0)
+                        zoomAt(Math.pow(1.25, -r), e.getX(), e.getY());
+                }
+            };
+            addMouseListener(ma);
+            addMouseMotionListener(ma);
+            addMouseWheelListener(ma);
+        }
+
+        /** Zooms by factor f around the screen point (mx, my). */
+        void zoomAt(double f, double mx, double my) {
+            double nz = Math.max(0.8, Math.min(16, zoom * f));
+            f = nz / zoom;
+            double cx = getWidth() / 2.0, cy = getHeight() / 2.0;
+            panX = mx - cx - (mx - panX - cx) * f;
+            panY = my - cy - (my - panY - cy) * f;
+            zoom = nz;
+            geometryDirty = true;
+            repaint();
+        }
+
+        void resetView() {
+            zoom = 1;
+            panX = 0;
+            panY = 0;
+            geometryDirty = true;
+            repaint();
+        }
+
+        Asg selected() {
+            return sel >= 0 && sel < data.size() ? data.get(sel) : null;
+        }
+
+        Asg first() {
+            return data.isEmpty() ? null : data.get(0);
+        }
+
+        void select(String vol) {
+            for (int i = 0; i < data.size(); i++)
+                if (data.get(i).vol.equals(vol))
+                    sel = i;
+            repaint();
+        }
+
+        void setData(ArrayList<Asg> list) {
+            String keep = selected() == null ? null : selected().vol;
+            data.clear();
+            data.addAll(list);
+            sel = -1;
+            for (int i = 0; i < data.size(); i++)
+                if (data.get(i).vol.equals(keep))
+                    sel = i;
+            geometryDirty = true;
+            repaint();
+        }
+
+        // ---- projection ----
+        private double k() {
+            return Math.min((getWidth() - 40) / ((LON1 - LON0) * COSL), (getHeight() - 26) / (LAT1 - LAT0));
+        }
+
+        Point2D.Double p(double lat, double lon) {
+            double K = k(), w = (LON1 - LON0) * COSL * K, h = (LAT1 - LAT0) * K;
+            double ox = Math.max((getWidth() - w) / 2, Math.min(getWidth() - w - 12, 420)); // keep clear of the legend
+            double bx = ox + (lon - LON0) * COSL * K, by = (getHeight() - h) / 2 + (LAT1 - lat) * K;
+            double cx = getWidth() / 2.0, cy = getHeight() / 2.0;
+            return new Point2D.Double(cx + (bx - cx) * zoom + panX, cy + (by - cy) * zoom + panY);
+        }
+
+        private Point2D.Double geoAt(double sx, double sy) {
+            double K = k(), w = (LON1 - LON0) * COSL * K, h = (LAT1 - LAT0) * K;
+            double ox = Math.max((getWidth() - w) / 2, Math.min(getWidth() - w - 12, 420));
+            double cx = getWidth() / 2.0, cy = getHeight() / 2.0;
+            double bx = cx + (sx - cx - panX) / zoom, by = cy + (sy - cy - panY) / zoom;
+            double lon = LON0 + (bx - ox) / (COSL * K);
+            double lat = LAT1 - (by - (getHeight() - h) / 2) / K;
+            return new Point2D.Double(lat, lon);
+        }
+
+        private static double tileX(double lon, int z) {
+            return (lon + 180.0) / 360.0 * (1 << z);
+        }
+
+        private static double tileY(double lat, int z) {
+            double clamped = Math.max(-85.05112878, Math.min(85.05112878, lat));
+            double sin = Math.sin(Math.toRadians(clamped));
+            return (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * (1 << z);
+        }
+
+        private static double tileLatitude(double y, int z) {
+            double n = Math.PI - 2 * Math.PI * y / (1 << z);
+            return Math.toDegrees(Math.atan(Math.sinh(n)));
+        }
+
+        private void requestTile(int z, int x, int y) {
+            String key = z + "/" + x + "/" + y;
+            if (TILE_CACHE.containsKey(key) || !TILE_LOADING.add(key))
+                return;
+            Long failedAt = TILE_FAILED.get(key);
+            if (failedAt != null && System.currentTimeMillis() - failedAt < 120000) {
+                TILE_LOADING.remove(key);
+                return;
+            }
+            TILE_FAILED.remove(key);
+            TILE_LOADER.execute(() -> {
+                try {
+                    URI uri = URI.create("https://tile.openstreetmap.org/" + key + ".png");
+                    HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(8))
+                            .header("User-Agent", "FloodAid/1.0 (desktop route map)").GET().build();
+                    HttpResponse<byte[]> response = TILE_CLIENT.send(request, HttpResponse.BodyHandlers.ofByteArray());
+                    if (response.statusCode() != 200)
+                        throw new IOException("OpenStreetMap tile request returned HTTP " + response.statusCode());
+                    java.awt.image.BufferedImage image = javax.imageio.ImageIO
+                            .read(new java.io.ByteArrayInputStream(response.body()));
+                    if (image == null)
+                        throw new IOException("OpenStreetMap returned an unreadable map tile");
+                    TILE_CACHE.put(key, image);
+                    if (TILE_CACHE.size() > MAX_CACHED_TILES) {
+                        java.util.Iterator<String> keys = TILE_CACHE.keySet().iterator();
+                        if (keys.hasNext())
+                            TILE_CACHE.remove(keys.next());
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    TILE_FAILED.put(key, System.currentTimeMillis());
+                    tileLoadFailed = true;
+                } catch (IOException ex) {
+                    TILE_FAILED.put(key, System.currentTimeMillis());
+                    tileLoadFailed = true;
+                } finally {
+                    TILE_LOADING.remove(key);
+                    repaint();
+                }
+            });
+        }
+
+        private int drawOpenStreetMap(Graphics2D g) {
+            int z = Math.max(5, Math.min(12, 6 + (int) Math.floor(Math.log(zoom) / Math.log(2))));
+            int tiles = 1 << z;
+            Point2D.Double a = geoAt(0, 0), b = geoAt(getWidth(), getHeight());
+            double minLon = Math.max(-180, Math.min(a.y, b.y));
+            double maxLon = Math.min(180, Math.max(a.y, b.y));
+            double minLat = Math.max(-85.05112878, Math.min(a.x, b.x));
+            double maxLat = Math.min(85.05112878, Math.max(a.x, b.x));
+            int minX = Math.max(0, (int) Math.floor(tileX(minLon, z)) - 1);
+            int maxX = Math.min(tiles - 1, (int) Math.floor(tileX(maxLon, z)) + 1);
+            int minY = Math.max(0, (int) Math.floor(tileY(maxLat, z)) - 1);
+            int maxY = Math.min(tiles - 1, (int) Math.floor(tileY(minLat, z)) + 1);
+            if ((long) (maxX - minX + 1) * (maxY - minY + 1) > 100)
+                return 0;
+
+            int drawn = 0;
+            for (int x = minX; x <= maxX; x++)
+                for (int y = minY; y <= maxY; y++) {
+                    String key = z + "/" + x + "/" + y;
+                    java.awt.image.BufferedImage image = TILE_CACHE.get(key);
+                    if (image == null) {
+                        requestTile(z, x, y);
+                        continue;
+                    }
+                    drawn++;
+                    double lon0 = x / (double) tiles * 360.0 - 180.0;
+                    double lon1 = (x + 1) / (double) tiles * 360.0 - 180.0;
+                    for (int band = 0; band < 16; band++) {
+                        double y0 = y + band / 16.0, y1 = y + (band + 1) / 16.0;
+                        double lat0 = tileLatitude(y0, z), lat1 = tileLatitude(y1, z);
+                        Point2D.Double top = p(lat0, lon0), bottom = p(lat1, lon1);
+                        int sy0 = band * TILE_SIZE / 16, sy1 = (band + 1) * TILE_SIZE / 16;
+                        g.drawImage(image, (int) Math.round(top.x), (int) Math.round(top.y),
+                                (int) Math.round(bottom.x), (int) Math.round(bottom.y),
+                                0, sy0, TILE_SIZE, sy1, null);
+                    }
+                }
+            return drawn;
+        }
+
+        /**
+         * Route as screen points: a smooth curve, or the real road path when available.
+         */
+        private ArrayList<Point2D.Double> pts(Asg s, int idx) {
+            ArrayList<Point2D.Double> out = new ArrayList<>();
+            GeoRoutes.Route r = s.r();
+            if (roads && r.path != null && r.path.length > 1) {
+                for (double[] q : r.path)
+                    out.add(p(q[0], q[1]));
+                return out;
+            }
+            Point2D.Double A = p(s.a[0], s.a[1]), B = p(s.b[0], s.b[1]);
+            double dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy);
+            if (len < 1) {
+                out.add(A);
+                out.add(B);
+                return out;
+            }
+            double off = 0.24 * len * (idx % 2 == 0 ? 1 : -1) * (1 + 0.15 * (idx / 2));
+            double cx = (A.x + B.x) / 2 - dy / len * off, cy = (A.y + B.y) / 2 + dx / len * off;
+            for (int i = 0; i <= 56; i++) {
+                double u = i / 56.0, v = 1 - u;
+                out.add(new Point2D.Double(v * v * A.x + 2 * u * v * cx + u * u * B.x,
+                        v * v * A.y + 2 * u * v * cy + u * u * B.y));
+            }
+            return out;
+        }
+
+        private static double segDist(Point2D.Double q, Point2D.Double a, Point2D.Double b) {
+            double dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+            double u = l2 == 0 ? 0 : Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2));
+            return Math.hypot(q.x - (a.x + u * dx), q.y - (a.y + u * dy));
+        }
+
+        private int pick(Point pt) {
+            for (int i = 0; i < legendRects.size(); i++)
+                if (legendRects.get(i).contains(pt))
+                    return i;
+            for (int i = 0; i < pillRects.size(); i++)
+                if (pillRects.get(i).contains(pt))
+                    return i;
+            Point2D.Double q = new Point2D.Double(pt.x, pt.y);
+            for (int i = 0; i < lastPts.size(); i++) {
+                ArrayList<Point2D.Double> l = lastPts.get(i);
+                for (int j = 0; j + 1 < l.size(); j++)
+                    if (segDist(q, l.get(j), l.get(j + 1)) < 8)
+                        return i;
+            }
+            return -1;
+        }
+
+        @Override
+        public String getToolTipText(MouseEvent e) {
+            for (Place pl : LiveFeed.PLACES) {
+                Point2D.Double c = p(pl.lat, pl.lon);
+                if (Math.hypot(c.x - e.getX(), c.y - e.getY()) < 9)
+                    return pl.name + " | population " + fmt(pl.population);
+            }
+            for (Object[] h : LiveFeed.HUBS) {
+                Point2D.Double c = p((Double) h[1], (Double) h[2]);
+                if (Math.hypot(c.x - e.getX(), c.y - e.getY()) < 9)
+                    return h[0] + " (volunteer hub)";
+            }
+            return null;
+        }
+
+        private static void halo(Graphics2D g, String t, float x, float y, Color fg, Color hl) {
+            g.setColor(hl);
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    if (dx != 0 || dy != 0)
+                        g.drawString(t, x + dx * 1.4f, y + dy * 1.4f);
+            g.setColor(fg);
+            g.drawString(t, x, y);
+        }
+
+        private static double[] cum(ArrayList<Point2D.Double> l) {
+            double[] c = new double[l.size()];
+            for (int i = 1; i < c.length; i++)
+                c[i] = c[i - 1] + l.get(i).distance(l.get(i - 1));
+            return c;
+        }
+
+        private static Point2D.Double at(ArrayList<Point2D.Double> l, double[] c, double f) {
+            double target = c[c.length - 1] * f;
+            for (int i = 1; i < c.length; i++)
+                if (c[i] >= target) {
+                    double seg = c[i] - c[i - 1], u = seg == 0 ? 0 : (target - c[i - 1]) / seg;
+                    return new Point2D.Double(l.get(i - 1).x + (l.get(i).x - l.get(i - 1).x) * u,
+                            l.get(i - 1).y + (l.get(i).y - l.get(i - 1).y) * u);
+                }
+            return l.get(l.size() - 1);
+        }
+
+        private java.awt.image.BufferedImage bg;
+        private MapTheme bgTheme;
+        private double bgZoom, bgPx, bgPy;
+
+        /**
+         * Draws the still part of the map (water, grid, land, places) into an image.
+         */
+        private void buildBackground(int W, int H, MapTheme th) {
+            if (bg == null || bg.getWidth() != W || bg.getHeight() != H)
+                bg = new java.awt.image.BufferedImage(W, H, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            Graphics2D g0 = bg.createGraphics();
+            Graphics2D g = GuiMain.aa(g0);
+            g.setPaint(new GradientPaint(0, 0, th.water1, 0, H, th.water2));
+            g.fillRect(0, 0, W, H);
+            GuiMain.waves(g, 0, W, H, H - 70, 0.0, new Color[] { GuiMain.alpha(Color.WHITE, 16),
+                    GuiMain.alpha(Color.WHITE, 20), GuiMain.alpha(Color.WHITE, 26) }, 0.8);
+
+            // graticule
+            g.setStroke(new BasicStroke(1f));
+            g.setColor(GuiMain.alpha(th.darkPanel ? Color.WHITE : th.ink, 18));
+            for (int lo = 88; lo <= 92; lo++) {
+                Point2D.Double a = p(LAT0, lo), b = p(LAT1, lo);
+                g.draw(new Line2D.Double(a.x, a.y, b.x, b.y));
+            }
+            for (int la = 21; la <= 26; la++) {
+                Point2D.Double a = p(la, LON0), b = p(la, LON1);
+                g.draw(new Line2D.Double(a.x, a.y, b.x, b.y));
+            }
+
+            // land
+            Path2D land = new Path2D.Double();
+            for (int i = 0; i < BD.length; i++) {
+                Point2D.Double q = p(BD[i][1], BD[i][0]);
+                if (i == 0)
+                    land.moveTo(q.x, q.y);
+                else
+                    land.lineTo(q.x, q.y);
+            }
+            land.closePath();
+            g.setColor(new Color(0, 0, 0, 46));
+            g.translate(4, 7);
+            g.fill(land);
+            g.translate(-4, -7);
+            g.setPaint(new GradientPaint(0, 0, th.land1, 0, H, th.land2));
+            g.fill(land);
+            g.setPaint(null);
+            g.setColor(th.border);
+            g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.draw(land);
+
+            // districts + hubs
+            Font small = new Font(GuiMain.FONT, Font.PLAIN, 10), hubF = new Font(GuiMain.FONT, Font.BOLD, 11);
+            for (Place pl : LiveFeed.PLACES) {
+                Point2D.Double c = p(pl.lat, pl.lon);
+                g.setColor(GuiMain.alpha(th.mute, 190));
+                g.fill(new Ellipse2D.Double(c.x - 3, c.y - 3, 6, 6));
+                if (zoom >= 1.8) {
+                    g.setFont(small);
+                    halo(g, pl.name, (float) c.x + 6, (float) c.y + 4, th.mute, GuiMain.alpha(th.land1, 220));
+                }
+            }
+            for (Object[] h : LiveFeed.HUBS) {
+                Point2D.Double c = p((Double) h[1], (Double) h[2]);
+                g.setColor(GuiMain.alpha(GuiMain.BLUE, 230));
+                g.fill(new RoundRectangle2D.Double(c.x - 5, c.y - 5, 10, 10, 4, 4));
+                g.setColor(Color.WHITE);
+                g.setStroke(new BasicStroke(1.4f));
+                g.draw(new RoundRectangle2D.Double(c.x - 5, c.y - 5, 10, 10, 4, 4));
+                g.setFont(hubF);
+                halo(g, (String) h[0], (float) c.x + 8, (float) c.y + 4, th.ink, GuiMain.alpha(th.land1, 230));
+            }
+            g.dispose();
+            g0.dispose();
+            bgTheme = th;
+            bgZoom = zoom;
+            bgPx = panX;
+            bgPy = panY;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            Graphics2D g = GuiMain.aa(g0);
+            int W = getWidth(), H = getHeight();
+            if (W < 10 || H < 10) {
+                g.dispose();
+                return;
+            }
+            MapTheme th = THEME;
+            if (bg == null || bg.getWidth() != W || bg.getHeight() != H || bgTheme != th || bgZoom != zoom
+                    || bgPx != panX || bgPy != panY)
+                buildBackground(W, H, th); // the still part of the map is drawn once and reused every frame
+            g.drawImage(bg, 0, 0, null);
+            int tilesDrawn = drawOpenStreetMap(g);
+            Font hubF = new Font(GuiMain.FONT, Font.BOLD, 11);
+
+            // routes
+            pillRects.clear();
+            if (geometryDirty)
+                rebuildGeometry();
+            Font pillF = new Font(GuiMain.FONT, Font.BOLD, 11);
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < data.size(); i++) {
+                    if ((i == sel) != (pass == 1))
+                        continue;
+                    Asg s = data.get(i);
+                    ArrayList<Point2D.Double> l = lastPts.get(i);
+                    double[] c = routeLengths.get(i);
+                    boolean on = i == sel, dim = sel >= 0 && !on;
+                    Path2D path = routePaths.get(i);
+                    int al = dim ? 90 : 255;
+                    if (on) {
+                        g.setStroke(new BasicStroke(12f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                        g.setColor(GuiMain.alpha(s.color, 44));
+                        g.draw(path);
+                    }
+                    g.setStroke(new BasicStroke(on ? 4.4f : 3.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 10f,
+                            new float[] { 10f, 7f }, (float) (t * 26 % 17)));
+                    g.setColor(GuiMain.alpha(s.color, al));
+                    g.draw(path);
+                    Point2D.Double A = l.get(0), B = l.get(l.size() - 1);
+                    if (c[c.length - 1] > 2) {
+                        for (int d = 0; d < 3; d++) {
+                            Point2D.Double q = at(l, c, (t * 0.10 + d / 3.0 + i * 0.17) % 1.0);
+                            g.setColor(GuiMain.alpha(Color.WHITE, dim ? 120 : 255));
+                            g.fill(new Ellipse2D.Double(q.x - 3.5, q.y - 3.5, 7, 7));
+                            g.setColor(GuiMain.alpha(s.color, al));
+                            g.setStroke(new BasicStroke(1.6f));
+                            g.draw(new Ellipse2D.Double(q.x - 3.5, q.y - 3.5, 7, 7));
+                        }
+                        // arrow head
+                        Point2D.Double pr = l.get(Math.max(0, l.size() - 3));
+                        double ang = Math.atan2(B.y - pr.y, B.x - pr.x);
+                        Path2D ar = new Path2D.Double();
+                        ar.moveTo(B.x + Math.cos(ang) * 4, B.y + Math.sin(ang) * 4);
+                        ar.lineTo(B.x + Math.cos(ang + 2.6) * 13, B.y + Math.sin(ang + 2.6) * 13);
+                        ar.lineTo(B.x + Math.cos(ang - 2.6) * 13, B.y + Math.sin(ang - 2.6) * 13);
+                        ar.closePath();
+                        g.setColor(GuiMain.alpha(s.color, al));
+                        g.fill(ar);
+                    }
+                    // destination ripple + volunteer marker
+                    double ph = (t * 0.5 + i * 0.3) % 1.0;
+                    g.setColor(GuiMain.alpha(s.color, (int) ((1 - ph) * (dim ? 50 : 120))));
+                    g.setStroke(new BasicStroke(2f));
+                    g.draw(new Ellipse2D.Double(B.x - 6 - 18 * ph, B.y - 6 - 18 * ph, 12 + 36 * ph, 12 + 36 * ph));
+                    g.setColor(Color.WHITE);
+                    g.fill(new Ellipse2D.Double(B.x - 7, B.y - 7, 14, 14));
+                    g.setColor(GuiMain.alpha(s.color, al));
+                    g.fill(new Ellipse2D.Double(B.x - 4, B.y - 4, 8, 8));
+                    g.setStroke(new BasicStroke(2f));
+                    g.draw(new Ellipse2D.Double(B.x - 7, B.y - 7, 14, 14));
+                    g.setColor(GuiMain.alpha(s.color, al));
+                    g.fill(new Ellipse2D.Double(A.x - 12, A.y - 12, 24, 24));
+                    g.setColor(Color.WHITE);
+                    g.setStroke(new BasicStroke(2f));
+                    g.draw(new Ellipse2D.Double(A.x - 12, A.y - 12, 24, 24));
+                    g.setFont(new Font(GuiMain.FONT, Font.BOLD, 13));
+                    String ini = s.vol.substring(0, 1).toUpperCase();
+                    g.drawString(ini, (float) (A.x - g.getFontMetrics().stringWidth(ini) / 2.0), (float) A.y + 5);
+                    g.setFont(hubF);
+                    halo(g, s.to, (float) B.x + 10, (float) B.y - 8, th.ink, GuiMain.alpha(th.land1, 230));
+
+                    // label pill on the line
+                    GeoRoutes.Route r = s.r();
+                    String txt = on ? s.vol + "  " + String.format(Locale.ROOT, "%.0f km", r.km) : s.vol;
+                    double[] fr = { 0.5, 0.36, 0.64, 0.26, 0.74, 0.43, 0.57, 0.31 };
+                    Point2D.Double m = at(l, c, fr[i % fr.length]);
+                    g.setFont(pillF);
+                    int tw = g.getFontMetrics().stringWidth(txt), pw = tw + 20;
+                    Rectangle2D.Double rect = new Rectangle2D.Double(m.x - pw / 2.0, m.y - 24, pw, 22);
+                    for (int tries = 1; tries <= 6; tries++) { // nudge the label away from other labels
+                        boolean hit = false;
+                        for (Rectangle2D.Double q : pillRects)
+                            if (q.intersects(rect))
+                                hit = true;
+                        if (!hit)
+                            break;
+                        rect.y = m.y - 24 + (tries % 2 == 0 ? -1 : 1) * 25 * ((tries + 1) / 2);
+                    }
+                    pillRects.add(rect);
+                    g.setColor(th.darkPanel ? new Color(20, 32, 45, dim ? 150 : 238)
+                            : new Color(255, 255, 255, dim ? 150 : 242));
+                    g.fill(new RoundRectangle2D.Double(rect.x, rect.y, rect.width, rect.height, 22, 22));
+                    g.setColor(GuiMain.alpha(s.color, al));
+                    g.setStroke(new BasicStroke(1.4f));
+                    g.draw(new RoundRectangle2D.Double(rect.x, rect.y, rect.width, rect.height, 22, 22));
+                    g.setColor(th.darkPanel ? Color.WHITE : new Color(0x16202C));
+                    g.drawString(txt, (float) (rect.x + 10), (float) (rect.y + 15));
+                }
+            // keep pill rect order = data order for picking
+            ArrayList<Rectangle2D.Double> ordered = new ArrayList<>();
+            for (int i = 0; i < data.size(); i++)
+                ordered.add(null);
+            int pi = 0;
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < data.size(); i++)
+                    if ((i == sel) == (pass == 1) && pi < pillRects.size())
+                        ordered.set(i, pillRects.get(pi++));
+            pillRects.clear();
+            for (Rectangle2D.Double r0 : ordered)
+                pillRects.add(r0 == null ? new Rectangle2D.Double() : r0);
+
+            drawLegend(g, th);
+            // status line
+            g.setFont(new Font(GuiMain.FONT, Font.PLAIN, 11));
+            g.setColor(th.darkPanel ? GuiMain.alpha(Color.WHITE, 230) : th.mute);
+            g.drawString(status + "   |   wheel or + / - = zoom, drag = move, double-click = zoom in", 14, H - 12);
+            String mapSource = tilesDrawn > 0 ? "© OpenStreetMap contributors"
+                    : tileLoadFailed ? "OpenStreetMap unavailable · showing fallback map" : "Loading OpenStreetMap...";
+            Font sourceFont = new Font(GuiMain.FONT, Font.PLAIN, 10);
+            g.setFont(sourceFont);
+            int sourceWidth = g.getFontMetrics().stringWidth(mapSource);
+            int sourceX = W - sourceWidth - 22;
+            g.setColor(new Color(255, 255, 255, 225));
+            g.fillRoundRect(sourceX - 5, H - 27, sourceWidth + 12, 19, 8, 8);
+            g.setColor(new Color(0x465564));
+            g.drawString(mapSource, sourceX, H - 13);
+            g.dispose();
+        }
+
+        private void rebuildGeometry() {
+            lastPts.clear();
+            routeLengths.clear();
+            routePaths.clear();
+            for (int i = 0; i < data.size(); i++) {
+                ArrayList<Point2D.Double> points = pts(data.get(i), i);
+                Path2D path = new Path2D.Double();
+                for (int j = 0; j < points.size(); j++) {
+                    Point2D.Double point = points.get(j);
+                    if (j == 0)
+                        path.moveTo(point.x, point.y);
+                    else
+                        path.lineTo(point.x, point.y);
+                }
+                lastPts.add(points);
+                routeLengths.add(cum(points));
+                routePaths.add(path);
+            }
+            geometryDirty = false;
+        }
+
+        private void drawLegend(Graphics2D g, MapTheme th) {
+            legendRects.clear();
+            int rowH = 26, w = 372, x = 14, y = 14;
+            int rows = Math.max(1, data.size());
+            int h = 34 + rows * rowH;
+            Color bg = th.darkPanel ? new Color(14, 24, 36, 226) : new Color(255, 255, 255, 236);
+            Color fg = th.darkPanel ? Color.WHITE : new Color(0x16202C),
+                    mu = th.darkPanel ? new Color(0xA9BDCD) : new Color(0x6B7A8C);
+            g.setColor(bg);
+            g.fill(new RoundRectangle2D.Double(x, y, w, h, 18, 18));
+            g.setColor(GuiMain.alpha(th.darkPanel ? Color.WHITE : GuiMain.ACCENT, 50));
+            g.setStroke(new BasicStroke(1.2f));
+            g.draw(new RoundRectangle2D.Double(x, y, w, h, 18, 18));
+            g.setFont(new Font(GuiMain.FONT, Font.BOLD, 12));
+            g.setColor(mu);
+            g.drawString("VOLUNTEER ROUTES", x + 14, y + 21);
+            if (data.isEmpty()) {
+                g.setFont(new Font(GuiMain.FONT, Font.PLAIN, 12));
+                g.setColor(fg);
+                g.drawString("No volunteer assigned yet. Press \"Assign volunteers\".", x + 14, y + 34 + 17);
+                return;
+            }
+            for (int i = 0; i < data.size(); i++) {
+                Asg s = data.get(i);
+                int ry = y + 30 + i * rowH;
+                Rectangle2D.Double rr = new Rectangle2D.Double(x + 6, ry, w - 12, rowH - 2);
+                legendRects.add(rr);
+                if (i == sel) {
+                    g.setColor(GuiMain.alpha(s.color, 40));
+                    g.fill(new RoundRectangle2D.Double(rr.x, rr.y, rr.width, rr.height, 12, 12));
+                }
+                g.setColor(s.color);
+                g.fill(new Ellipse2D.Double(x + 14, ry + 7, 10, 10));
+                g.setFont(new Font(GuiMain.FONT, Font.BOLD, 12));
+                g.setColor(fg);
+                g.drawString(s.vol, x + 32, ry + 16);
+                g.setFont(new Font(GuiMain.FONT, Font.PLAIN, 12));
+                g.setColor(mu);
+                GeoRoutes.Route r = s.r();
+                String txt = s.from + " \u2192 " + s.to;
+                g.drawString(GuiMain.fit(txt, g, 170), x + 92, ry + 16);
+                String km = String.format(Locale.ROOT, "%.0f km", r.km) + "  " + GeoRoutes.time(r.minutes);
+                g.setColor(fg);
+                g.setFont(new Font(GuiMain.FONT, Font.BOLD, 11));
+                g.drawString(km, x + w - 12 - g.getFontMetrics().stringWidth(km), ry + 16);
+            }
+            Asg s = selected();
+            if (s != null) { // detail card for the selected route
+                GeoRoutes.Route r = s.r();
+                int cw = 318, ch = 112, cx = getWidth() - cw - 14, cy = getHeight() - ch - 34;
+                g.setColor(bg);
+                g.fill(new RoundRectangle2D.Double(cx, cy, cw, ch, 18, 18));
+                g.setColor(s.color);
+                g.fill(new RoundRectangle2D.Double(cx, cy + 14, 5, ch - 28, 5, 5));
+                g.setFont(new Font(GuiMain.FONT, Font.BOLD, 15));
+                g.setColor(fg);
+                g.drawString(s.vol + "  (" + s.skill + ")", cx + 18, cy + 26);
+                g.setFont(new Font(GuiMain.FONT, Font.PLAIN, 13));
+                g.setColor(mu);
+                g.drawString(GuiMain.fit(s.from + " \u2192 " + s.to, g, cw - 30), cx + 18, cy + 47);
+                g.setFont(new Font(GuiMain.FONT, Font.BOLD, 20));
+                g.setColor(s.color);
+                g.drawString(String.format(Locale.ROOT, "%.0f km", r.km) + "  \u00B7  " + GeoRoutes.time(r.minutes),
+                        cx + 18, cy + 75);
+                g.setFont(new Font(GuiMain.FONT, Font.PLAIN, 11));
+                g.setColor(mu);
+                g.drawString("Source: " + r.source, cx + 18, cy + 97);
+            }
+        }
+    }
+
+    /**
+     * "Route Map" page: map + route style switch + route planner. You only type the
+     * places (From, To):
+     * the road distance and travel time are found automatically (OSRM /
+     * OpenStreetMap).
+     */
+    static class RouteMapPage extends JPanel {
+        static final Color[] COLORS = { new Color(0x0F8B8D), new Color(0xEE6C4D), new Color(0x7C5CBF),
+                new Color(0x2FA36B), new Color(0x3B82C4), new Color(0xD64545), new Color(0xEE9A34),
+                new Color(0xE056A0) };
+        private final ReliefNetworkSystem sys;
+        private final java.util.function.BiConsumer<String, Color> say;
+        private final Runnable afterChange;
+        private final MapCanvas canvas = new MapCanvas();
+        private final ArrayList<Asg> planned = new ArrayList<>(); // routes typed in the planner
+        private final java.util.HashSet<String> inflight = new java.util.HashSet<>(),
+                geoBusy = new java.util.HashSet<>(),
+                geoFailed = new java.util.HashSet<>();
+        private boolean gotNew = false; // true when at least one real road route finished downloading
+
+        RouteMapPage(ReliefNetworkSystem sys, java.util.function.BiConsumer<String, Color> say, Runnable afterChange) {
+            super(new BorderLayout());
+            this.sys = sys;
+            this.say = say;
+            this.afterChange = afterChange;
+            setOpaque(false);
+
+            GuiMain.Combo<String> styleBox = new GuiMain.Combo<>(new String[] { "Curved line", "Real road path" });
+            styleBox.addActionListener(e -> {
+                canvas.roads = styleBox.getSelectedIndex() == 1;
+                canvas.geometryDirty = true;
+                canvas.repaint();
+            });
+
+            // ---- route planner: type places only, distance is automatic ----
+            GuiMain.Input volF = new GuiMain.Input(9, "Volunteer"), fromF = new GuiMain.Input(11, "From (base)"),
+                    toF = new GuiMain.Input(11, "To (area)");
+            GuiMain.Btn find = new GuiMain.Btn("Find route + distance", GuiMain.ACCENT);
+            GuiMain.Btn assign = new GuiMain.Btn("Assign volunteers", GuiMain.PURPLE, true);
+            GuiMain.Btn gmaps = new GuiMain.Btn("Open in Google Maps", GuiMain.BLUE);
+            GuiMain.Btn refresh = new GuiMain.Btn("Refresh distances", GuiMain.PURPLE, true);
+            GuiMain.Btn clear = new GuiMain.Btn("Clear my routes", GuiMain.RED, true);
+            GuiMain.Btn zoomIn = new GuiMain.Btn("Zoom +", GuiMain.BLUE, true);
+            GuiMain.Btn zoomOut = new GuiMain.Btn("Zoom -", GuiMain.BLUE, true);
+            GuiMain.Btn reset = new GuiMain.Btn("Reset view", GuiMain.MUTED, true);
+            for (GuiMain.Btn b : new GuiMain.Btn[] { find, assign, gmaps, refresh, clear, zoomIn, zoomOut, reset })
+                b.setBorder(new EmptyBorder(8, 14, 8, 14));
+
+            find.addActionListener(e -> {
+                String vn = volF.getText().trim(), from = fromF.getText().trim(), to = toF.getText().trim();
+                Volunteer known = vn.isEmpty() ? null : sys.findVolunteer(vn);
+                if (from.isEmpty() && known != null)
+                    from = known.getLocation(); // volunteer's base is used when From is empty
+                if (from.isEmpty() || to.isEmpty()) {
+                    say.accept("Type a From place and a To place", GuiMain.ORANGE);
+                    return;
+                }
+                final String fv = vn.isEmpty() ? "Route " + (planned.size() + 1) : vn, ff = from, ft = to;
+                say.accept("Finding " + ff + " to " + ft + " ...", GuiMain.BLUE);
+                new SwingWorker<Object[], Void>() {
+                    @Override
+                    protected Object[] doInBackground() {
+                        double[] a = GeoRoutes.locate(ff), b = GeoRoutes.locate(ft);
+                        if (a == null || b == null)
+                            return new Object[] { null, a == null ? ff : ft };
+                        return new Object[] { a, b, GeoRoutes.fetch(a, b) };
+                    }
+
+                    @Override
+                    protected void done() {
+                        try {
+                            Object[] r = get();
+                            if (r[0] == null) {
+                                say.accept("Could not find the place \"" + r[1]
+                                        + "\". Check the spelling or connect to the internet", GuiMain.RED);
+                                return;
+                            }
+                            Asg s = new Asg();
+                            s.vol = fv;
+                            s.skill = known == null ? "planned route" : known.getSkill();
+                            s.from = ff;
+                            s.to = ft;
+                            s.a = (double[]) r[0];
+                            s.b = (double[]) r[1];
+                            s.route = (GeoRoutes.Route) r[2];
+                            planned.add(s);
+                            refresh();
+                            canvas.select(fv);
+                            say.accept(String.format(Locale.ROOT, "%s: %s to %s = %.0f km, %s (%s)", fv, ff, ft,
+                                    s.route.km, GeoRoutes.time(s.route.minutes), s.route.source), GuiMain.GREEN);
+                        } catch (Exception ex) {
+                            say.accept("Could not calculate the route", GuiMain.RED);
+                        }
+                    }
+                }.execute();
+            });
+            assign.addActionListener(e -> {
+                sys.assignVolunteers();
+                afterChange.run();
+                say.accept("Volunteers assigned. Distances are calculated automatically", GuiMain.GREEN);
+            });
+            gmaps.addActionListener(e -> {
+                Asg s = canvas.selected() != null ? canvas.selected() : canvas.first();
+                if (s == null) {
+                    say.accept("Assign volunteers or find a route first", GuiMain.ORANGE);
+                    return;
+                }
+                try {
+                    GeoRoutes.openGoogleMaps(s.a, s.b);
+                    say.accept("Opened " + s.from + " to " + s.to + " in Google Maps", GuiMain.GREEN);
+                } catch (Exception ex) {
+                    say.accept("Could not open the browser: " + ex.getMessage(), GuiMain.RED);
+                }
+            });
+            refresh.addActionListener(e -> {
+                GeoRoutes.clearCache();
+                geoFailed.clear();
+                refresh();
+                say.accept("Downloading road distances again...", GuiMain.BLUE);
+            });
+            clear.addActionListener(e -> {
+                planned.clear();
+                refresh();
+                say.accept("Your typed routes were cleared", GuiMain.ORANGE);
+            });
+            zoomIn.addActionListener(e -> canvas.zoomAt(1.6, canvas.getWidth() / 2.0, canvas.getHeight() / 2.0));
+            zoomOut.addActionListener(e -> canvas.zoomAt(1 / 1.6, canvas.getWidth() / 2.0, canvas.getHeight() / 2.0));
+            reset.addActionListener(e -> canvas.resetView());
+
+            JPanel r1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 2));
+            r1.setOpaque(false);
+            r1.add(GuiMain.label("Route style"));
+            r1.add(styleBox);
+            r1.add(zoomIn);
+            r1.add(zoomOut);
+            r1.add(reset);
+            JPanel r2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 2));
+            r2.setOpaque(false);
+            r2.add(GuiMain.label("Route"));
+            r2.add(volF);
+            r2.add(fromF);
+            r2.add(toF);
+            r2.add(find);
+            JPanel r3 = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 2));
+            r3.setOpaque(false);
+            r3.add(assign);
+            r3.add(gmaps);
+            r3.add(refresh);
+            r3.add(clear);
+            JPanel bar = new JPanel(new GridLayout(3, 1, 0, 2));
+            bar.setOpaque(false);
+            bar.add(r1);
+            bar.add(r2);
+            bar.add(r3);
+
+            GuiMain.Card card = new GuiMain.Card(new BorderLayout(0, 8));
+            card.add(bar, BorderLayout.NORTH);
+            card.add(canvas, BorderLayout.CENTER);
+            add(card, BorderLayout.CENTER);
+        }
+
+        /** Looks up a place name in the background (OpenStreetMap), then redraws. */
+        private void geocodeLater(String name) {
+            String k = name == null ? "" : name.trim().toLowerCase();
+            if (k.isEmpty() || k.equals("-") || geoFailed.contains(k)
+                    || System.currentTimeMillis() - GeoRoutes.lastFail < 120000 || !geoBusy.add(k))
+                return;
+            new SwingWorker<double[], Void>() {
+                @Override
+                protected double[] doInBackground() {
+                    return GeoRoutes.locate(name);
+                }
+
+                @Override
+                protected void done() {
+                    geoBusy.remove(k);
+                    try {
+                        if (get() == null)
+                            geoFailed.add(k);
+                        else
+                            afterChange.run();
+                    } catch (Exception ex) {
+                        geoFailed.add(k);
+                    }
+                }
+            }.execute();
+        }
+
+        /**
+         * Rebuilds the map from the volunteer assignments + typed routes and downloads
+         * real distances in the background.
+         */
+        void refresh() {
+            ArrayList<Asg> list = new ArrayList<>();
+            int i = 0;
+            for (Volunteer v : sys.getVolunteers()) {
+                if (v.isAvailable())
+                    continue;
+                double[] a = GeoRoutes.coordCached(v.getLocation()), b = GeoRoutes.coordCached(v.getAssignedArea());
+                if (a == null)
+                    geocodeLater(v.getLocation());
+                if (b == null)
+                    geocodeLater(v.getAssignedArea());
+                if (a == null || b == null)
+                    continue;
+                Asg s = new Asg();
+                s.vol = v.getName();
+                s.skill = v.getSkill();
+                s.from = v.getLocation();
+                s.to = v.getAssignedArea();
+                s.a = a;
+                s.b = b;
+                s.route = GeoRoutes.cached(a, b);
+                if (s.route == null && GeoRoutes.air(a, b) < 0.5)
+                    s.route = GeoRoutes.estimate(a, b); // same place: nothing to download (stops the endless refresh
+                                                        // loop)
+                s.color = COLORS[i++ % COLORS.length];
+                list.add(s);
+            }
+            for (Asg s : planned) {
+                s.color = COLORS[i++ % COLORS.length];
+                list.add(s);
+            }
+            canvas.setData(list);
+            updateStatus(list);
+            boolean offline = System.currentTimeMillis() - GeoRoutes.lastFail < 120000;
+            for (Asg s : list) {
+                if (s.route != null || offline || !inflight.add(GeoRoutes.key(s.a, s.b)))
+                    continue;
+                final Asg fs = s;
+                new SwingWorker<GeoRoutes.Route, Void>() {
+                    @Override
+                    protected GeoRoutes.Route doInBackground() {
+                        return GeoRoutes.fetch(fs.a, fs.b);
+                    }
+
+                    @Override
+                    protected void done() {
+                        inflight.remove(GeoRoutes.key(fs.a, fs.b));
+                        try {
+                            GeoRoutes.Route r = get();
+                            if (!r.source.startsWith("Estimate")) {
+                                fs.route = r;
+                                gotNew = true;
+                                canvas.geometryDirty = true;
+                            }
+                        } catch (Exception ignored) {
+                        }
+                        canvas.repaint();
+                        if (inflight.isEmpty() && gotNew) { // refresh only once, when the last download has finished
+                            gotNew = false;
+                            say.accept("Road distances loaded automatically (OSRM road network)", GuiMain.GREEN);
+                            afterChange.run(); // updates the distance column on the Volunteers page
+                        }
+                    }
+                }.execute();
+            }
+        }
+
+        private void updateStatus(ArrayList<Asg> list) {
+            int real = 0;
+            String src = "";
+            for (Asg s : list)
+                if (s.route != null && !s.route.source.startsWith("Estimate")) {
+                    real++;
+                    src = s.route.source;
+                }
+            canvas.status = list.isEmpty() ? "Distances: -"
+                    : real == list.size()
+                            ? "Distances: " + src
+                            : real == 0 ? "Distances: calculating real roads..." : "Distances: loading real roads...";
+        }
+    }
+
+    // =====================================================================================
     // APP FLOW: animated welcome splash -> login -> Admin dashboard OR Family
     // portal (sign for relief)
     // =====================================================================================
@@ -5896,10 +7033,7 @@ public class FloodVictimRescueAndReliefNetwork {
     // Login (Admin / Family sign in / Family create account)
     // ---------------------------------------------------------------------------------
 
-    /**
-     * Password box with a show / hide (eye) button on the right. Click the eye to
-     * see or hide the password.
-     */
+    /** Password box with a show / hide (eye) button on the right. */
     static class PassInput extends JPasswordField {
         private boolean focused, shown, overEye;
         private static final int EYE = 44;
@@ -6139,12 +7273,9 @@ public class FloodVictimRescueAndReliefNetwork {
     }
 
     /**
-     * Login window. Three modes:
-     * 0 = Admin sign in, 1 = Family sign in, 2 = Family create account (own
-     * password).
+     * Login window. Three modes: 0 = Admin sign in, 1 = Family sign in, 2 = Family
+     * create account (own password).
      * Every password box has an eye button to show / hide the password.
-     * The form side is NOT plain white: it uses a soft animated teal / lavender /
-     * pink gradient that matches the theme.
      */
     static class LoginFrame extends JFrame {
         private final ReliefNetworkSystem sys;
@@ -6213,8 +7344,8 @@ public class FloodVictimRescueAndReliefNetwork {
             getRootPane().setDefaultButton(signBtn);
 
             setMode(0);
-            anim = new javax.swing.Timer(20, e -> {
-                hero.t += 0.02;
+            anim = new javax.swing.Timer(33, e -> {
+                hero.t += 0.033;
                 hero.repaint();
                 form.repaint();
             });
@@ -6574,7 +7705,7 @@ public class FloodVictimRescueAndReliefNetwork {
             add(header, BorderLayout.NORTH);
             content.setOpaque(false);
             content.setBorder(new EmptyBorder(14, 28, 24, 28));
-            add(content, BorderLayout.CENTER);
+            add(content, BorderLayout.CENTER); // FIXED: was "BorderLayout.CadminENTER" (compile error)
             render();
             anim = new javax.swing.Timer(40, e -> {
                 header.t += 0.04;
